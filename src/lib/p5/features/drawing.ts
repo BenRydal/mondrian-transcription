@@ -24,6 +24,8 @@ import { lastIndexAtOrBefore, trailRange } from '../../timing/timeWindow'
 import { viewPrefs } from '../../stores/viewPrefs'
 import { applyAffine, imageToDisplay, type PathLayer } from './pathLayer'
 import { pulseClock, pulseScale } from '../../utils/pulse'
+import { openCodes, syncCodes } from '../../stores/codeRecorder'
+import type { CodeDef, CodeInterval } from '../../codes/codes'
 
 type CanvasPos = { x: number; y: number }
 
@@ -171,6 +173,11 @@ export function sampleHold(video?: VideoSource | null, perfMs = performance.now(
   if (now !== null) appendHoldPoints(now)
 }
 
+/** Open, extend or close code intervals against the recording clock. */
+export function sampleCodes(video?: VideoSource | null, perfMs = performance.now()) {
+  syncCodes(recordingClockTime(video, perfMs))
+}
+
 export function drawPaths(p5: p5, layer: PathLayer) {
   const state = get(drawingState)
   const config = get(drawingConfig)
@@ -202,6 +209,8 @@ export function drawPaths(p5: p5, layer: PathLayer) {
   })
 
   p5.push()
+
+  drawCodes(p5, state.paths, config.codeDefs, toDisplay, config.strokeWeight)
 
   // Draw pulsing endpoints
   const currentEndpoint = findCurrentPath(state)?.points.at(-1) ?? null
@@ -242,6 +251,58 @@ export function speculateNow(): number {
 
 function findSyncedEndpoint(path: PathData, sessionTime: number): Point | null {
   return path.points[lastIndexAtOrBefore(path.points, sessionTime)] ?? null
+}
+
+const CODE_ALPHA = 150
+
+/** Overlay each coded stretch of a path in its code's color, including ones still held. */
+function drawCodes(
+  p5: p5,
+  paths: readonly PathData[],
+  defs: readonly CodeDef[],
+  toDisplay: (pt: { x: number; y: number }) => { x: number; y: number },
+  strokeWeight: number
+) {
+  const live = new Map<number, CodeInterval[]>()
+  for (const code of openCodes()) {
+    if (code.end > code.start) live.set(code.pathId, [...(live.get(code.pathId) ?? []), code])
+  }
+  p5.noFill()
+  p5.strokeWeight(strokeWeight * 2.5)
+  for (const path of paths) {
+    if (path.visible === false || path.points.length === 0) continue
+    for (const code of [...(path.codes ?? []), ...(live.get(path.pathId) ?? [])]) {
+      const def = defs[code.slot]
+      if (!def) continue
+      const color = p5.color(def.color)
+      color.setAlpha(CODE_ALPHA)
+      p5.stroke(color)
+      drawStretch(p5, path.points, code.start, code.end, toDisplay)
+    }
+  }
+}
+
+function drawStretch(
+  p5: p5,
+  points: readonly Point[],
+  start: number,
+  end: number,
+  toDisplay: (pt: { x: number; y: number }) => { x: number; y: number }
+) {
+  const first = Math.max(0, lastIndexAtOrBefore(points, start))
+  const last = lastIndexAtOrBefore(points, end)
+  if (last < first) return
+  if (last === first) {
+    const { x, y } = toDisplay(points[first])
+    p5.point(x, y)
+    return
+  }
+  p5.beginShape()
+  for (let i = first; i <= last; i++) {
+    const { x, y } = toDisplay(points[i])
+    p5.vertex(x, y)
+  }
+  p5.endShape()
 }
 
 const TRAIL_BANDS = 8

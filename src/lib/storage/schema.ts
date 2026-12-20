@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
 import type { PathData } from '$lib/stores/drawingState'
 import type { RotationAngle } from '$lib/stores/drawingConfig'
+import type { CodeDef } from '$lib/codes/codes'
 import {
   chunkCount,
   encodeChunk,
@@ -25,6 +26,7 @@ export interface SessionConfig {
   speculateScale: number
   isContinuousMode: boolean
   floorPlanRotation?: RotationAngle
+  codeDefs?: CodeDef[]
 }
 
 export interface VideoMeta {

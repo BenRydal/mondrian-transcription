@@ -27,9 +27,13 @@
     drawPaths,
     endCurrentTake,
     observeVideo,
+    sampleCodes,
     sampleHold,
     speculateNow,
   } from './features/drawing'
+  import { discardOpenCodes, pressCode, releaseAllCodes, releaseCode } from '../stores/codeRecorder'
+  import { codeSlotForKey } from '$lib/codes/codes'
+  import CodeBadges from '../components/CodeBadges.svelte'
   import { PathLayer } from './features/pathLayer'
   import { createRedrawRequester, setLooping } from './loop'
   import {
@@ -194,7 +198,15 @@
   onMount(() => {
     const handleKeydown = (e: KeyboardEvent) => {
       if (!isShortcutEvent(e)) return
-      if (e.key.toLowerCase() === 'f') {
+      const codeSlot = codeSlotForKey(e.code)
+      if (codeSlot !== null) {
+        e.preventDefault()
+        if (!e.repeat) {
+          pressCode(codeSlot)
+          sampleCodes(source)
+          syncLoop()
+        }
+      } else if (e.key.toLowerCase() === 'f') {
         e.preventDefault()
         handleForward(source)
       } else if (e.key.toLowerCase() === 'r') {
@@ -231,12 +243,31 @@
     }
 
     const resizeObserver = new ResizeObserver(updateDimensions)
+    // Released wherever focus is, so a code never sticks open behind an input.
+    const handleKeyup = (e: KeyboardEvent) => {
+      const codeSlot = codeSlotForKey(e.code)
+      if (codeSlot === null) return
+      releaseCode(codeSlot)
+      sampleCodes(source)
+      syncLoop()
+    }
+    // A key held while the window loses focus never sends its keyup.
+    const handleBlur = () => {
+      releaseAllCodes()
+      sampleCodes(source)
+      syncLoop()
+    }
+
     window.addEventListener('keydown', handleKeydown)
+    window.addEventListener('keyup', handleKeyup)
+    window.addEventListener('blur', handleBlur)
     resizeObserver.observe(containerDiv)
     updateDimensions()
 
     return () => {
       window.removeEventListener('keydown', handleKeydown)
+      window.removeEventListener('keyup', handleKeyup)
+      window.removeEventListener('blur', handleBlur)
       resizeObserver.disconnect()
     }
   })
@@ -335,6 +366,7 @@
         if (videoElement) drawVideo(p5, videoElement)
       }
       sampleHold(source)
+      sampleCodes(source)
 
       drawRotatedImage()
       drawPaths(p5, pathLayer)
@@ -488,6 +520,7 @@
         isTranscriptionMode: $drawingConfig.isTranscriptionMode,
         sampleRate: $drawingConfig.exportSampleRate,
         speculateScale: $drawingConfig.speculateScale,
+        codeDefs: $drawingConfig.codeDefs,
       })
     )
     return files
@@ -499,6 +532,7 @@
       source.pause()
     }
 
+    discardOpenCodes()
     drawingState.update((state) => ({ ...state, ...STOPPED_TRACKING, paths: [], currentPathId: 0 }))
   }
 
@@ -671,6 +705,8 @@
       </button>
     </div>
   {/if}
+
+  <CodeBadges />
 
   {#if source}
     <VideoControls videoElement={source} />

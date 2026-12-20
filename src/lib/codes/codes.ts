@@ -1,0 +1,99 @@
+export const CODE_SLOT_COUNT = 6
+
+export interface CodeDef {
+  name: string
+  color: string
+}
+
+/** A coded stretch of one path. `slot` (0-5) maps to key slot+1 and to its CodeDef, so
+ * renaming a code after recording renames it everywhere, including the export. */
+export interface CodeInterval {
+  slot: number
+  start: number
+  end: number
+}
+
+// Okabe-Ito colors, chosen to stay distinct from the pure RGB path colors.
+const DEFAULT_CODE_COLORS = ['#E69F00', '#56B4E9', '#009E73', '#CC79A7', '#0072B2', '#D55E00']
+
+export const DEFAULT_CODE_DEFS: readonly CodeDef[] = DEFAULT_CODE_COLORS.map((color, i) => ({
+  name: `Code ${i + 1}`,
+  color,
+}))
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
+
+/** The slot for a physical number key (top row or numpad), so Shift and layouts where
+ * digits need Shift still work. */
+export function codeSlotForKey(code: string): number | null {
+  const match = /^(?:Digit|Numpad)([1-9])$/.exec(code)
+  if (!match) return null
+  const slot = Number(match[1]) - 1
+  return slot < CODE_SLOT_COUNT ? slot : null
+}
+
+export function codeName(defs: readonly CodeDef[], slot: number): string {
+  return defs[slot]?.name.trim() || DEFAULT_CODE_DEFS[slot]?.name || `Code ${slot + 1}`
+}
+
+export function sanitizeCodeDefs(raw: unknown): CodeDef[] {
+  const list = Array.isArray(raw) ? raw : []
+  return DEFAULT_CODE_DEFS.map((fallback, i) => {
+    const r = list[i] as Partial<CodeDef> | undefined
+    return {
+      name: typeof r?.name === 'string' ? r.name : fallback.name,
+      color: typeof r?.color === 'string' && HEX_COLOR.test(r.color) ? r.color : fallback.color,
+    }
+  })
+}
+
+const isSlot = (v: unknown): v is number =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) < CODE_SLOT_COUNT
+
+export function sanitizeCodeIntervals(raw: unknown): CodeInterval[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const codes = raw
+    .filter(
+      (c): c is CodeInterval =>
+        !!c &&
+        isSlot(c.slot) &&
+        Number.isFinite(c.start) &&
+        Number.isFinite(c.end) &&
+        c.end > c.start
+    )
+    .map(({ slot, start, end }) => ({ slot, start, end }))
+  return codes.length > 0 ? codes : undefined
+}
+
+/** Drop what was coded after `time`, as rewinding drops the points after it. */
+export function clipCodes(
+  codes: readonly CodeInterval[] | undefined,
+  time: number
+): CodeInterval[] | undefined {
+  if (!codes) return undefined
+  const clipped = codes
+    .filter((c) => c.start < time)
+    .map((c) => (c.end > time ? { ...c, end: time } : c))
+  return clipped.length > 0 ? clipped : undefined
+}
+
+const TIME_DECIMALS = 2
+
+function csvField(value: string): string {
+  return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+/** IGS code file: one `code,start,end` row per interval, in time order. */
+export function codeCsv(
+  codes: readonly CodeInterval[],
+  defs: readonly CodeDef[],
+  scale = 1
+): string {
+  const rows = [...codes]
+    .sort((a, b) => a.start - b.start || a.slot - b.slot)
+    .map(
+      (c) =>
+        `${csvField(codeName(defs, c.slot))},${(c.start * scale).toFixed(TIME_DECIMALS)},${(c.end * scale).toFixed(TIME_DECIMALS)}`
+    )
+  return ['code,start,end', ...rows].join('\n')
+}

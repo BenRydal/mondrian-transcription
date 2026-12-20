@@ -273,6 +273,17 @@ describe('round trip', () => {
     points: times.map((time, i) => ({ x: i, y: i * 2, time, pathId })),
   })
 
+  it('skips the code files an export includes, without reporting them', () => {
+    const result = readDataExport(
+      files({
+        'Teacher.csv': csv('0,0,0', '1,1,1'),
+        'Teacher-codes.csv': 'code,start,end\nCode 1,0.00,1.00',
+      })
+    )
+    expect(result.paths.map((p) => p.name)).toEqual(['Teacher'])
+    expect(result.skipped).toEqual([])
+  })
+
   it('imports what a transcription-mode export wrote', async () => {
     const exported = pathCsvFiles([path(1, [0, 0.1, 0.2], 'Teacher'), path(2, [0, 0.1], 'Aide')], {
       isTranscriptionMode: true,

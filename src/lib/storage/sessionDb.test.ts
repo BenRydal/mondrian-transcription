@@ -169,6 +169,20 @@ describe('SessionDb chunked storage', () => {
     db.close()
   })
 
+  it('saves a codes-only change without new chunks, and restores the codes', async () => {
+    const db = await SessionDb.open({ dbName: freshName() })
+    const paths = [makePath(1500)]
+    await db.save(SID, makeInput({ paths }))
+    const coded = [{ ...paths[0], codes: [{ slot: 2, start: 0.5, end: 1.25 }] }]
+    const result = await db.save(SID, makeInput({ paths: coded }))
+    expect(result.skipped).toBe(false)
+    expect(result.chunksWritten).toBe(0)
+    const restored = await db.loadLatest(SID)
+    expect(restored!.paths).toEqual(coded)
+    expect(restored!.meta.paths[0]).not.toHaveProperty('codes')
+    db.close()
+  })
+
   it('reuses chunks after a restore so the next save writes nothing new', async () => {
     const name = freshName()
     const first = await SessionDb.open({ dbName: name })

@@ -123,6 +123,12 @@ export function parsePathCsv(text: string): TimedPoint[] {
   return thinByTime(points)
 }
 
+export function isCodeCsv(text: string): boolean {
+  const header = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0]
+  const cells = header.split(',').map((cell) => cell.trim().toLowerCase())
+  return cells.length === 3 && cells[0] === 'code' && cells[1] === 'start' && cells[2] === 'end'
+}
+
 interface NamedFile {
   name: string
   bytes: Uint8Array
@@ -136,9 +142,12 @@ function readPaths(csvs: NamedFile[]) {
   const skipped: string[] = []
   let pointCount = 0
   for (const { name, bytes } of csvs) {
+    const text = strFromU8(bytes)
+    // Code files ride along in our own export; they are not movement and not an error.
+    if (isCodeCsv(text)) continue
     let points: TimedPoint[]
     try {
-      points = parsePathCsv(strFromU8(bytes))
+      points = parsePathCsv(text)
     } catch {
       // Only this file is lost; the caller reports it by name.
       skipped.push(basename(name))

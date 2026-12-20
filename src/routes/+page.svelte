@@ -26,6 +26,8 @@
     type PathData,
   } from '$lib/stores/drawingState'
   import { drawingConfig } from '$lib/stores/drawingConfig'
+  import { sanitizeCodeDefs } from '$lib/codes/codes'
+  import { discardOpenCodes } from '$lib/stores/codeRecorder'
   import { invalidateSpeculateClock } from '$lib/timing/sessionClocks'
   import { hasRecordedData } from '$lib/stores/sessionRecovery'
   import { formatBytes, formatPoints } from '$lib/utils/format'
@@ -152,6 +154,7 @@
         speculateScale: config.speculateScale,
         isContinuousMode: config.isContinuousMode,
         floorPlanRotation: config.floorPlanRotation,
+        codeDefs: config.codeDefs,
       },
       floorPlan: state.imageElement ? floorPlanAsset : null,
       video: config.isTranscriptionMode ? videoAsset : null,
@@ -353,8 +356,10 @@
       speculateScale: meta.config.speculateScale,
       isContinuousMode: meta.config.isContinuousMode,
       floorPlanRotation: meta.config.floorPlanRotation ?? 0,
+      codeDefs: sanitizeCodeDefs(meta.config.codeDefs),
     }))
 
+    discardOpenCodes()
     invalidateSpeculateClock()
     drawingState.update((state) => ({
       ...state,

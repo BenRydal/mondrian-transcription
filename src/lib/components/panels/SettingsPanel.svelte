@@ -3,6 +3,7 @@
   import { drawingState } from '$lib/stores/drawingState'
   import PanelSection from './PanelSection.svelte'
   import SegmentedControl from '$lib/components/SegmentedControl.svelte'
+  import type { CodeDef } from '$lib/codes/codes'
   import {
     TRAIL_LENGTHS,
     viewPrefs,
@@ -49,6 +50,13 @@
 
   function toggleContinuousMode() {
     drawingConfig.update((c) => ({ ...c, isContinuousMode: !c.isContinuousMode }))
+  }
+
+  function setCodeDef(slot: number, patch: Partial<CodeDef>) {
+    drawingConfig.update((c) => ({
+      ...c,
+      codeDefs: c.codeDefs.map((def, i) => (i === slot ? { ...def, ...patch } : def)),
+    }))
   }
 
   function setJumpValue(e: Event) {
@@ -101,6 +109,33 @@
         </p>
       </div>
     {/if}
+  </PanelSection>
+
+  <PanelSection title="Codes">
+    <p class="text-xs text-base-content/60">
+      Hold 1–6 while recording to code that stretch of the current path. Hold several at once to
+      overlap codes. Each path exports with its own code file.
+    </p>
+    {#each $drawingConfig.codeDefs as def, slot (slot)}
+      <div class="flex items-center gap-2">
+        <kbd class="kbd kbd-sm w-7 shrink-0">{slot + 1}</kbd>
+        <input
+          type="color"
+          class="w-7 h-7 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
+          value={def.color}
+          aria-label="Color for code {slot + 1}"
+          oninput={(e) => setCodeDef(slot, { color: e.currentTarget.value })}
+        />
+        <input
+          type="text"
+          class="input input-bordered input-sm w-full"
+          value={def.name}
+          placeholder="Code {slot + 1}"
+          aria-label="Name for code {slot + 1}"
+          onchange={(e) => setCodeDef(slot, { name: e.currentTarget.value })}
+        />
+      </div>
+    {/each}
   </PanelSection>
 
   <PanelSection title="Sampling">

@@ -1,4 +1,5 @@
 import { writable, get } from 'svelte/store'
+import { DEFAULT_CODE_DEFS, type CodeDef } from '../codes/codes'
 
 export type RotationAngle = 0 | 90 | 180 | 270
 
@@ -14,6 +15,7 @@ interface DrawingConfig {
   floorPlanRotation: RotationAngle // rotation angle for floor plan display (0, 90, 180, 270)
   showSpaceTime: boolean
   spaceTimeSplit: number
+  codeDefs: CodeDef[]
 }
 
 const defaultConfig: DrawingConfig = {
@@ -28,6 +30,7 @@ const defaultConfig: DrawingConfig = {
   floorPlanRotation: 0,
   showSpaceTime: false,
   spaceTimeSplit: 55,
+  codeDefs: DEFAULT_CODE_DEFS.map((def) => ({ ...def })),
 }
 
 export const drawingConfig = writable<DrawingConfig>(defaultConfig)

@@ -1,5 +1,6 @@
 import type { Point } from '$lib/p5/types/sketch'
 import type { PathData } from '$lib/stores/drawingState'
+import type { CodeInterval } from '$lib/codes/codes'
 
 export const CHUNK_SIZE = 500
 export const CHUNK_STRIDE = 4
@@ -18,6 +19,7 @@ export interface PathManifest {
   name?: string
   color: string
   visible?: boolean
+  codes?: CodeInterval[]
   count: number
   chunks: number[]
 }
@@ -53,6 +55,7 @@ export function manifestFor(path: PathData, chunks: number[]): PathManifest {
   }
   if (path.name !== undefined) manifest.name = path.name
   if (path.visible !== undefined) manifest.visible = path.visible
+  if (path.codes?.length) manifest.codes = path.codes
   return manifest
 }
 
@@ -112,7 +115,9 @@ function pathSignature(chunks: readonly number[], count: number): number {
 }
 
 export function summarize(manifest: PathManifest): PathSummary {
-  const { chunks, ...rest } = manifest
+  // Codes stay in the manifest; snapshot listings only need the path's identity.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { chunks, codes, ...rest } = manifest
   return { ...rest, sig: pathSignature(chunks, manifest.count) }
 }
 

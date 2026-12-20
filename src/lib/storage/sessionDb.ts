@@ -12,6 +12,7 @@ import {
   type PathManifest,
 } from './chunks'
 import { selectRetained } from './retention'
+import { sanitizeCodeIntervals } from '$lib/codes/codes'
 import { randomId } from '$lib/utils/id'
 import { countRecordedPaths, getTotalPointCount } from '$lib/stores/sessionRecovery'
 import {
@@ -791,5 +792,7 @@ function toPathData(manifest: PathManifest, points: Point[]): PathData {
   const path: PathData = { points, color: manifest.color, pathId: manifest.pathId }
   if (manifest.name !== undefined) path.name = manifest.name
   if (manifest.visible !== undefined) path.visible = manifest.visible
+  const codes = sanitizeCodeIntervals(manifest.codes)
+  if (codes) path.codes = codes
   return path
 }

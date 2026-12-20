@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dataUrlBytes, exportFileNames, pathCsvFiles } from './pathExport'
+import { codeFileNames, dataUrlBytes, exportFileNames, pathCsvFiles } from './pathExport'
+import { sanitizeCodeDefs } from '$lib/codes/codes'
 
 const path = (pathId: number, times: number[], name?: string) => ({
   pathId,
@@ -101,5 +102,40 @@ describe('pathCsvFiles', () => {
 describe('dataUrlBytes', () => {
   it('decodes the base64 payload', () => {
     expect([...dataUrlBytes('data:image/png;base64,AAEC/w==')]).toEqual([0, 1, 2, 255])
+  })
+})
+
+describe('code files', () => {
+  const coded = (pathId: number, name?: string) => ({
+    ...path(pathId, [0, 1, 2], name),
+    codes: [{ slot: 0, start: 0.5, end: 1.5 }],
+  })
+
+  it('names each code file after its path, and only for paths with codes', () => {
+    expect(codeFileNames([coded(1, 'Teacher'), path(2, [0, 1]), coded(3)])).toEqual([
+      'Teacher-codes.csv',
+      '',
+      'path-3-codes.csv',
+    ])
+  })
+
+  it('never collides with a movement file', () => {
+    expect(codeFileNames([coded(1, 'A'), path(2, [0, 1], 'A-codes')])).toEqual([
+      'A-codes-2.csv',
+      '',
+    ])
+  })
+
+  it('exports code,start,end alongside the movement file, scaled the same way', () => {
+    const files = pathCsvFiles([coded(1, 'Teacher')], {
+      isTranscriptionMode: false,
+      sampleRate: 1,
+      speculateScale: 4,
+      codeDefs: sanitizeCodeDefs([{ name: 'gesture' }]),
+    })
+    expect(Object.keys(files)).toEqual(['Teacher.csv', 'Teacher-codes.csv'])
+    expect(new TextDecoder().decode(files['Teacher-codes.csv'])).toBe(
+      'code,start,end\ngesture,1.00,3.00'
+    )
   })
 })

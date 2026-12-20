@@ -2,6 +2,7 @@ import type { VideoSource } from '../video/source'
 import { writable, get } from 'svelte/store'
 import type p5 from 'p5'
 import type { Point } from '../p5/types/sketch'
+import { clipCodes, type CodeInterval } from '../codes/codes'
 import { drawingConfig } from '../stores/drawingConfig'
 import { holdTimes, shouldKeepPoint, type TimedPoint } from '../timing/sampling'
 import {
@@ -23,6 +24,7 @@ export interface PathData {
   pathId: number
   name?: string
   visible?: boolean
+  codes?: CodeInterval[]
 }
 
 interface DrawingState {
@@ -85,7 +87,11 @@ function replacePathAt(paths: PathData[], index: number, path: PathData): PathDa
 }
 
 function truncateAfter(path: PathData, time: number): PathData {
-  return { ...path, points: path.points.filter((point) => point.time <= time) }
+  const truncated = { ...path, points: path.points.filter((point) => point.time <= time) }
+  const codes = clipCodes(path.codes, time)
+  if (codes) truncated.codes = codes
+  else delete truncated.codes
+  return truncated
 }
 
 function holdPoint(last: Point, time: number, pathId: number): Point {
@@ -385,6 +391,10 @@ export function deletePathById(pathId: number) {
       lastPathId: Math.max(state.lastPathId, pathId, newCurrentPathId),
     }
   })
+}
+
+export function addCodeToPath(pathId: number, code: CodeInterval) {
+  patchPathById(pathId, (path) => ({ codes: [...(path.codes ?? []), code] }))
 }
 
 export function togglePathVisibility(pathId: number) {
