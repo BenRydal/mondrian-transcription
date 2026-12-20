@@ -68,9 +68,9 @@ export class PathGeometryCache {
   }
 }
 
-function drawVertices(
+export function drawVertices(
   p: p5,
-  points: Point[],
+  points: readonly Point[],
   start: number,
   end: number,
   toScene: (pt: Point) => Vec3

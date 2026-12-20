@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   clipCodes,
   codeCsv,
+  codeSpans,
+  MIXED_CODE_COLOR,
+  codeSpanColor,
   codeSlotForKey,
   DEFAULT_CODE_DEFS,
   sanitizeCodeDefs,
@@ -84,5 +87,60 @@ describe('codeCsv', () => {
     expect(codeCsv([{ slot: 0, start: 1, end: 2 }], defs, 10).split('\n')[1]).toBe(
       'gesture,10.00,20.00'
     )
+  })
+})
+
+describe('codeSpans', () => {
+  const points = [0, 1, 2, 3, 4, 5].map((time) => ({ time }))
+
+  it('maps a lone code to the inclusive point indexes it covers', () => {
+    expect(codeSpans(points, [{ slot: 0, start: 1.5, end: 4 }])).toEqual([
+      { slot: 0, from: 1, to: 4 },
+    ])
+  })
+
+  it('marks where codes overlap as mixed, and splits the rest by code', () => {
+    expect(
+      codeSpans(points, [
+        { slot: 2, start: 1, end: 3 },
+        { slot: 0, start: 2, end: 5 },
+      ])
+    ).toEqual([
+      { slot: 2, from: 1, to: 2 },
+      { slot: null, from: 2, to: 3 },
+      { slot: 0, from: 3, to: 5 },
+    ])
+  })
+
+  it('merges back-to-back stretches of the same code and skips gaps', () => {
+    expect(
+      codeSpans(points, [
+        { slot: 1, start: 0, end: 1 },
+        { slot: 1, start: 1, end: 2 },
+        { slot: 1, start: 4, end: 5 },
+      ])
+    ).toEqual([
+      { slot: 1, from: 0, to: 2 },
+      { slot: 1, from: 4, to: 5 },
+    ])
+  })
+
+  it('clamps a code that starts before the first point', () => {
+    const late = [2, 3, 4].map((time) => ({ time }))
+    expect(codeSpans(late, [{ slot: 0, start: 0, end: 3 }])).toEqual([{ slot: 0, from: 0, to: 1 }])
+  })
+
+  it('leaves out stretches that cover no recorded point', () => {
+    const late = [2, 3].map((time) => ({ time }))
+    expect(codeSpans(late, [{ slot: 0, start: 0, end: 1 }])).toEqual([])
+    expect(codeSpans([], [{ slot: 0, start: 0, end: 1 }])).toEqual([])
+    expect(codeSpans(points, [])).toEqual([])
+  })
+})
+
+describe('codeSpanColor', () => {
+  it("uses the code's color, or the mixed color for overlaps", () => {
+    expect(codeSpanColor(DEFAULT_CODE_DEFS, 1)).toBe(DEFAULT_CODE_DEFS[1].color)
+    expect(codeSpanColor(DEFAULT_CODE_DEFS, null)).toBe(MIXED_CODE_COLOR)
   })
 })

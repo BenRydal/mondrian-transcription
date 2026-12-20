@@ -1,3 +1,5 @@
+import { lastIndexAtOrBefore } from '../timing/timeWindow'
+
 export const CODE_SLOT_COUNT = 6
 
 export interface CodeDef {
@@ -75,6 +77,61 @@ export function clipCodes(
     .filter((c) => c.start < time)
     .map((c) => (c.end > time ? { ...c, end: time } : c))
   return clipped.length > 0 ? clipped : undefined
+}
+
+/** Drawn where more than one code covers a stretch. Dark enough to stand apart from the
+ * pure RGB path colors and the mid-grey axes. */
+export const MIXED_CODE_COLOR = '#333333'
+
+/** How much wider than its path a coded stretch is drawn, in pixels, so the path's
+ * anti-aliased edge doesn't fringe the code color. */
+export const CODE_OVERDRAW = 1
+
+/** A stretch of a path under the same codes: `slot` when one code covers it, null when
+ * several do. `from` and `to` are inclusive point indexes. */
+export interface CodeSpan {
+  slot: number | null
+  from: number
+  to: number
+}
+
+export function codeSpanColor(defs: readonly CodeDef[], slot: number | null): string | undefined {
+  return slot === null ? MIXED_CODE_COLOR : defs[slot]?.color
+}
+
+/** Split a path into the stretches each code, or each overlap of codes, covers, in time
+ * order. Shared by the 2D and 3D views; stretches that cover no recorded point are left out. */
+export function codeSpans(
+  points: readonly { time: number }[],
+  codes: readonly CodeInterval[]
+): CodeSpan[] {
+  const events = codes
+    .flatMap(({ slot, start, end }) => [
+      { time: start, slot, delta: 1 },
+      { time: end, slot, delta: -1 },
+    ])
+    .sort((a, b) => a.time - b.time)
+  const active = new Map<number, number>() // slot -> how many of its intervals cover now
+  const spans: CodeSpan[] = []
+  let current: { slot: number | null; start: number } | null = null
+  for (let i = 0; i < events.length; ) {
+    const time = events[i].time
+    for (; i < events.length && events[i].time === time; i++) {
+      const { slot, delta } = events[i]
+      const count = (active.get(slot) ?? 0) + delta
+      if (count > 0) active.set(slot, count)
+      else active.delete(slot)
+    }
+    const slot = active.size === 0 ? undefined : active.size === 1 ? [...active.keys()][0] : null
+    if (current && current.slot === slot) continue
+    if (current) {
+      const from = Math.max(0, lastIndexAtOrBefore(points, current.start))
+      const to = lastIndexAtOrBefore(points, time)
+      if (to >= from) spans.push({ slot: current.slot, from, to })
+    }
+    current = slot === undefined ? null : { slot, start: time }
+  }
+  return spans
 }
 
 const TIME_DECIMALS = 2

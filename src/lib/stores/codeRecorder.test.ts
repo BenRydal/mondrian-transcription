@@ -5,6 +5,7 @@ import {
   discardOpenCodes,
   heldCodes,
   openCodes,
+  openCodesByPath,
   pressCode,
   releaseAllCodes,
   releaseCode,
@@ -97,6 +98,26 @@ describe('code recorder', () => {
     syncCodes(0)
     expect(codesOf(1)).toEqual([{ slot: 0, start: 1, end: 2 }])
     expect([...openCodes()]).toEqual([{ slot: 0, pathId: 2, start: 0, end: 0 }])
+  })
+
+  it('groups held codes by path for live drawing, skipping ones that have not grown', () => {
+    recording([pathWith(1, [0, 1, 2, 3])], 1)
+    pressCode(0)
+    pressCode(2)
+    syncCodes(1)
+    expect(openCodesByPath().size).toBe(0)
+    syncCodes(2)
+    expect(openCodesByPath()).toEqual(
+      new Map([
+        [
+          1,
+          [
+            { slot: 0, start: 1, end: 2 },
+            { slot: 2, start: 1, end: 2 },
+          ],
+        ],
+      ])
+    )
   })
 
   it('releasing every key (window blur) closes everything', () => {

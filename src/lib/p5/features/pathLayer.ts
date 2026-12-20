@@ -3,7 +3,7 @@ import type { RotationAngle } from '../../stores/drawingConfig'
 export type Rect = { x: number; y: number; w: number; h: number }
 export type XY = { x: number; y: number }
 
-type Affine = { a: number; b: number; c: number; d: number; e: number; f: number }
+export type Affine = { a: number; b: number; c: number; d: number; e: number; f: number }
 
 export function imageToDisplay(
   imgW: number,

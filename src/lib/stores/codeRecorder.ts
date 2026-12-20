@@ -28,9 +28,19 @@ export function releaseAllCodes() {
   heldCodes.update((held) => (held.size === 0 ? held : new Set()))
 }
 
-/** Intervals still being held, for drawing them live before they are committed. */
+/** Intervals still being held, including ones that haven't grown yet (for tests and
+ * debugging; drawing uses openCodesByPath). */
 export function openCodes(): Iterable<OpenCode> {
   return open.values()
+}
+
+/** Intervals still being held, by path, for drawing them live before they are committed. */
+export function openCodesByPath(): Map<number, CodeInterval[]> {
+  const byPath = new Map<number, CodeInterval[]>()
+  for (const { pathId, slot, start, end } of open.values()) {
+    if (end > start) byPath.set(pathId, [...(byPath.get(pathId) ?? []), { slot, start, end }])
+  }
+  return byPath
 }
 
 /**
