@@ -5,6 +5,7 @@
   import RecoveryModal from '$lib/components/RecoveryModal.svelte'
   import DataPanel from '$lib/components/panels/DataPanel.svelte'
   import PathsPanel from '$lib/components/panels/PathsPanel.svelte'
+  import CodesPanel from '$lib/components/panels/CodesPanel.svelte'
   import SettingsPanel from '$lib/components/panels/SettingsPanel.svelte'
   import HelpPanel from '$lib/components/panels/HelpPanel.svelte'
   import HistoryPanel from '$lib/components/panels/HistoryPanel.svelte'
@@ -64,14 +65,16 @@
   import IconInfo from '~icons/material-symbols/info-outline'
   import IconData from '~icons/material-symbols/folder-open-outline'
   import IconPaths from '~icons/material-symbols/route'
+  import IconCodes from '~icons/material-symbols/label-outline'
   import IconHistory from '~icons/material-symbols/history'
   import IconSettings from '~icons/material-symbols/settings-outline'
   import IconHelp from '~icons/material-symbols/help-outline'
 
-  type PanelId = 'data' | 'paths' | 'history' | 'settings' | 'help'
+  type PanelId = 'data' | 'paths' | 'codes' | 'history' | 'settings' | 'help'
   const PANEL_LABELS: Record<PanelId, string> = {
     data: 'Data',
     paths: 'Paths',
+    codes: 'Codes',
     history: 'History',
     settings: 'Settings',
     help: 'Help',
@@ -100,6 +103,7 @@
       icon: pathsIcon,
       badge: $drawingState.paths.length,
     },
+    { id: 'codes', label: PANEL_LABELS.codes, icon: codesIcon },
     { id: 'history', label: PANEL_LABELS.history, icon: historyIcon },
     { id: 'settings', label: PANEL_LABELS.settings, icon: settingsIcon },
     { id: 'help', label: PANEL_LABELS.help, icon: helpIcon },
@@ -882,6 +886,7 @@
 
 {#snippet dataIcon()}<IconData />{/snippet}
 {#snippet pathsIcon()}<IconPaths />{/snippet}
+{#snippet codesIcon()}<IconCodes />{/snippet}
 {#snippet historyIcon()}<IconHistory />{/snippet}
 {#snippet settingsIcon()}<IconSettings />{/snippet}
 {#snippet helpIcon()}<IconHelp />{/snippet}
@@ -937,6 +942,8 @@
                 onDelete={(id) => (pendingDeletePathId = id)}
                 onClearAll={() => (showClearAllModal = true)}
               />
+            {:else if renderedPanel === 'codes'}
+              <CodesPanel />
             {:else if renderedPanel === 'history'}
               <HistoryPanel autosave={$autosaveStatus} {storageLabel}>
                 {#snippet sessionSection()}

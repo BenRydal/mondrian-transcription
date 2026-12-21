@@ -53,6 +53,7 @@ No installation required—runs entirely in your browser.
 - **Click or Hold to Draw** — Click to start and stop tracing, or hold the pointer down and let go to pause (Settings → Recording).
 - **Multi-Scale Support** — Works for gesture-level, room-level, or building-level movement.
 - **Multiple Paths** — Track multiple people or objects with color-coded, renamable paths, with optional trails for the other paths.
+- **Coding While Tracing** — Hold `1`–`6` while recording to code stretches of a path. Name and color the codes in the Codes panel.
 - **3D Space-Time View** — Turn on 3D in the top bar to watch paths rise through time above the floor plan while you draw.
 - **Frame-Rate Independent Timing** — Points are timestamped from pointer events on one session clock and exported on a shared time grid.
 - **Autosave, Checkpoints and Sessions** — Work is saved in the browser as you go, with named checkpoints, earlier versions, per-path restore and multiple sessions.
@@ -94,6 +95,7 @@ Everything stays on your device. To keep work somewhere else, use **Export** or 
 | ----------- | ----------------------------------------------- |
 | `F`         | Jump forward (5 s with video, 1 s in Speculate) |
 | `R`         | Jump back (5 s with video, 1 s in Speculate)    |
+| `1`–`6`     | Hold while recording to code the current path   |
 | `S`         | Pause or resume the 3D spin                     |
 | `←` `→`     | Step one frame while paused (video)             |
 | `Shift ←/→` | Step one second while paused (video)            |
@@ -111,6 +113,8 @@ Export gives you a ZIP holding one CSV per path plus your floor plan (`floor-pla
 Each CSV has three columns: `x`, `y` and `time`. The coordinates are pixels on the floor plan, and the time is in seconds, sampled ten times a second by default (change it under Settings → Sampling).
 
 Each file is named after its path, so `Teacher.csv`, or `path-2.csv` if you never named it. The [Interaction Geography Slicer](https://www.interactiongeography.org) treats that file name as the person's name and matches it to speakers in a transcript — so name your paths the way the speakers appear there. Two paths with the same name become `Teacher.csv` and `Teacher-2.csv`.
+
+A path with codes also gets its own code file, such as `Teacher-codes.csv`, with three columns: `code`, `start` and `end`. Times are in seconds, and codes that overlap get a row each.
 
 In Speculate mode, export asks how long the session should be. Keep the default to export the timings you drew, or enter a different total to stretch or squeeze every path to fit.
 
