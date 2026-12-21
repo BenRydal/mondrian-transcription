@@ -1,6 +1,6 @@
 import type { RotationAngle } from '../../stores/drawingConfig'
 import type { CodeInterval } from '../../codes/codes'
-import { colorRuns } from '../../codes/colorRuns'
+import { pathRuns, type LineStyle } from '../../lines/lineBreaks'
 
 export type Rect = { x: number; y: number; w: number; h: number }
 export type XY = { x: number; y: number }
@@ -105,7 +105,7 @@ export interface LayerKey {
   imgW: number
   imgH: number
   strokeWeight: number
-  continuous: boolean
+  lineStyle: LineStyle
   /** Each code slot's color; saved codes are drawn into the layer. */
   codeColors: readonly string[]
 }
@@ -117,6 +117,8 @@ export interface LayerPathInput {
   points: readonly (XY & { time: number })[]
   /** The codes the path is drawn with, compared by value. */
   codes?: readonly CodeInterval[]
+  /** Where new lines start. Not compared: breaks only change along with the points. */
+  breaks?: readonly number[]
 }
 
 interface LayerPathState {
@@ -157,7 +159,7 @@ function sameKey(a: LayerKey, b: LayerKey): boolean {
     a.imgW === b.imgW &&
     a.imgH === b.imgH &&
     a.strokeWeight === b.strokeWeight &&
-    a.continuous === b.continuous &&
+    a.lineStyle === b.lineStyle &&
     sameColors(a.codeColors, b.codeColors)
   )
 }
@@ -179,7 +181,7 @@ export function isGeometryOnlyChange(a: LayerKey, b: LayerKey): boolean {
     a.imgW === b.imgW &&
     a.imgH === b.imgH &&
     a.strokeWeight === b.strokeWeight &&
-    a.continuous === b.continuous &&
+    a.lineStyle === b.lineStyle &&
     sameColors(a.codeColors, b.codeColors)
   )
 }
@@ -375,33 +377,43 @@ export class PathLayer {
     index: number,
     from: number
   ) {
-    const { points, color, codes } = frame.paths[index]
-    const { strokeWeight, continuous, density, codeColors } = frame.key
+    const path = frame.paths[index]
+    const { points } = path
+    const { strokeWeight, lineStyle, density, codeColors } = frame.key
     const m = frame.transform
-    const runs = colorRuns(points, codes ?? [], color, codeColors)
+    const runs = pathRuns(path, path.codes ?? [], codeColors, lineStyle)
+    const dots = lineStyle === 'dots'
     ctx.lineWidth = strokeWeight
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    // A line through one point has no segment, so draw it as a filled dot.
-    if (continuous && points.length === 1) {
-      const { x, y } = applyAffine(m, points[0])
-      ctx.fillStyle = runs[0].color
-      ctx.beginPath()
-      ctx.arc(x, y, strokeWeight / 2, 0, 2 * Math.PI)
-      ctx.fill()
-      return
-    }
-    // A continuous line rejoins the last point already drawn.
-    const start = continuous ? Math.max(0, from - 1) : from
+    // A line rejoins the last point already drawn.
+    const start = dots ? from : Math.max(0, from - 1)
+    let lastTo = -1
     for (const run of runs) {
+      const startsLine = run.from !== lastTo
+      lastTo = run.to
+      // A line that hasn't moved has no length to stroke, so mark where each one starts.
+      if (!dots && startsLine && run.from >= from) {
+        const { x, y } = applyAffine(m, points[run.from])
+        ctx.fillStyle = run.color
+        ctx.beginPath()
+        ctx.arc(x, y, strokeWeight / 2, 0, 2 * Math.PI)
+        ctx.fill()
+      }
       const a = Math.max(run.from, start)
       // A single shared point has no segment to draw in a line, but is a dot of its own.
-      if (run.to < a || (continuous && run.to === a)) continue
-      ctx.strokeStyle = run.color
+      if (run.to < a || (!dots && run.to === a)) continue
       ctx.beginPath()
-      if (continuous) traceDecimated(points, a, run.to + 1, m, density, ctx)
-      else traceDots(points, a, run.to + 1, m, density, strokeWeight / 2, ctx)
-      ctx.stroke()
+      if (dots) {
+        // Filled, not stroked: an outline would make dots wider than the stroke weight.
+        ctx.fillStyle = run.color
+        traceDots(points, a, run.to + 1, m, density, strokeWeight / 2, ctx)
+        ctx.fill()
+      } else {
+        ctx.strokeStyle = run.color
+        traceDecimated(points, a, run.to + 1, m, density, ctx)
+        ctx.stroke()
+      }
     }
   }
 }

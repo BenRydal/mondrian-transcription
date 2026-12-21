@@ -25,7 +25,7 @@ import { viewPrefs } from '../../stores/viewPrefs'
 import { applyAffine, imageToDisplay, type PathLayer } from './pathLayer'
 import { pulseClock, pulseScale } from '../../utils/pulse'
 import { drawnCodes, syncCodes } from '../../stores/codeRecorder'
-import { colorRuns } from '../../codes/colorRuns'
+import { pathRuns, type LineStyle } from '../../lines/lineBreaks'
 
 type CanvasPos = { x: number; y: number }
 
@@ -202,7 +202,7 @@ export function drawPaths(p5: p5, layer: PathLayer) {
       imgW,
       imgH,
       strokeWeight: config.strokeWeight,
-      continuous: config.isContinuousMode,
+      lineStyle: config.lineStyle,
       codeColors,
     },
     transform: m,
@@ -220,7 +220,16 @@ export function drawPaths(p5: p5, layer: PathLayer) {
   if (trailSeconds > 0 && (state.isDrawing || state.isVideoPlaying)) {
     for (const path of state.paths) {
       if (path.pathId === state.currentPathId || path.visible === false) continue
-      drawTrail(p5, path, codeColors, sessionTime, trailSeconds, toDisplay, config.strokeWeight)
+      drawTrail(
+        p5,
+        path,
+        codeColors,
+        sessionTime,
+        trailSeconds,
+        toDisplay,
+        config.strokeWeight,
+        config.lineStyle
+      )
     }
   }
 
@@ -256,7 +265,7 @@ function findSyncedEndpoint(path: PathData, sessionTime: number): Point | null {
 const TRAIL_BANDS = 8
 
 /** Draw a path's recent trail in its code colors, fading toward its oldest point. A new
- * stroke starts wherever the fade band or the color changes. */
+ * stroke starts wherever the fade band or the color changes, or the path has a break. */
 function drawTrail(
   p5: p5,
   path: PathData,
@@ -264,12 +273,13 @@ function drawTrail(
   sessionTime: number,
   seconds: number,
   toDisplay: (pt: { x: number; y: number }) => { x: number; y: number },
-  strokeWeight: number
+  strokeWeight: number,
+  lineStyle: LineStyle
 ) {
   const range = trailRange(path.points, sessionTime, seconds)
   if (!range || range.end === range.start) return
   const { points } = path
-  const runs = colorRuns(points, drawnCodes(path), path.color, codeColors)
+  const runs = pathRuns(path, drawnCodes(path), codeColors, lineStyle)
   const tStart = sessionTime - seconds
   const band = (i: number) =>
     Math.min(TRAIL_BANDS - 1, Math.floor(((points[i].time - tStart) / seconds) * TRAIL_BANDS))
@@ -279,8 +289,14 @@ function drawTrail(
   let r = 0
   let i = range.start
   while (i < range.end) {
-    // The run holding segment i -> i+1; runs share boundary points, so it ends after i.
-    while (runs[r].to <= i) r++
+    // The run holding segment i -> i+1 ends after i. If it also starts after i, that
+    // segment is a break between lines, so carry on from the next line.
+    while (r < runs.length && runs[r].to <= i) r++
+    if (r === runs.length) break
+    if (runs[r].from > i) {
+      i = runs[r].from
+      continue
+    }
     const b = band(i + 1)
     const color = p5.color(runs[r].color)
     color.setAlpha((255 * (b + 1)) / TRAIL_BANDS)

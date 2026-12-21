@@ -183,6 +183,16 @@ describe('SessionDb chunked storage', () => {
     db.close()
   })
 
+  it('saves and restores line breaks, leaving them out of snapshot listings', async () => {
+    const db = await SessionDb.open({ dbName: freshName() })
+    const paths = [{ ...makePath(1500), breaks: [0.1 + 0.2, 7.77] }]
+    await db.save(SID, makeInput({ paths }))
+    const restored = await db.loadLatest(SID)
+    expect(restored!.paths).toEqual(paths)
+    expect(restored!.meta.paths[0]).not.toHaveProperty('breaks')
+    db.close()
+  })
+
   it('reuses chunks after a restore so the next save writes nothing new', async () => {
     const name = freshName()
     const first = await SessionDb.open({ dbName: name })

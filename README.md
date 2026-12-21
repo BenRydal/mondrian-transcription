@@ -51,6 +51,7 @@ No installation required—runs entirely in your browser.
 - **Example Videos** — Start from built-in sports, museum and classroom videos with matching floor plans.
 - **Playback Control** — Slow down or speed up playback (0.25×–2×), step frame by frame, and jump forward or back.
 - **Click or Hold to Draw** — Click to start and stop tracing, or hold the pointer down and let go to pause (Settings → Recording).
+- **Line Styles** — Draw each path as one continuous line, as separate lines that start fresh each time you start recording, or as dots (Settings → Line Style). Switch at any time; the recorded data is the same.
 - **Multi-Scale Support** — Works for gesture-level, room-level, or building-level movement.
 - **Multiple Paths** — Track multiple people or objects with color-coded, renamable paths, with optional trails for the other paths.
 - **Coding While Tracing** — Hold a number key while recording to code stretches of a path. Start with three codes and add up to nine, each with its own name and color, in the Codes panel.
@@ -132,7 +133,7 @@ What happens next:
 - **In Transcription mode you need the video back** before you can record. Mondrian shows a prompt asking for it.
 - **If the floor plan is the wrong one**, the paths land in the wrong place and Mondrian says so. Import again with the right image to replace both. Use import rather than the **Floor Plan** button, which deletes your paths in Speculate mode.
 
-Writing your own CSVs works too. The header is optional, `x`, `y` and `time` can be in any order, extra columns are ignored, and bad rows are skipped. Keep values unquoted, as commas inside quotes are not understood. Round-tripping is slightly lossy, since export rounds coordinates and puts times on an even grid. To move a session exactly as it is, use **Export history** instead.
+Writing your own CSVs works too. The header is optional, `x`, `y` and `time` can be in any order, extra columns are ignored, and bad rows are skipped. Keep values unquoted, as commas inside quotes are not understood. Round-tripping is slightly lossy, since export rounds coordinates and puts times on an even grid. The breaks between separate lines are not in the CSVs either, so imported paths draw as one line. To move a session exactly as it is, use **Export history** instead.
 
 ---
 

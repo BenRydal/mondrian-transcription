@@ -2,14 +2,22 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { get } from 'svelte/store'
 import {
   addPointsToCurrentPath,
+  appendFinalPoint,
+  appendHoldPoints,
   createNewPath,
   deletePathById,
   drawingState,
   handleForwardSpeculateMode,
+  handleRewindSpeculateMode,
   PATH_COLORS,
   replacePathsWithImported,
+  toggleDrawingNoVideo,
 } from './drawingState'
-import { speculateClock, syncSpeculateClock } from '../timing/sessionClocks'
+import {
+  invalidateSpeculateClock,
+  speculateClock,
+  syncSpeculateClock,
+} from '../timing/sessionClocks'
 
 describe('stored points in dev builds', () => {
   beforeEach(() => {
@@ -180,5 +188,69 @@ describe('replacePathsWithImported', () => {
   it('drops a blank file name rather than storing it', () => {
     replacePathsWithImported([{ name: '  ', points: [{ x: 0, y: 0, time: 0 }] }])
     expect(get(drawingState).paths[0].name).toBeUndefined()
+  })
+})
+
+describe('line breaks', () => {
+  beforeEach(() => {
+    invalidateSpeculateClock()
+    drawingState.update((s) => ({
+      ...s,
+      shouldTrackMouse: false,
+      currentPathId: 1,
+      lastPathId: 1,
+      paths: [{ pathId: 1, color: '#FF0000', points: [] }],
+    }))
+  })
+
+  const current = () => get(drawingState).paths.at(-1)!
+  const move = (x: number, time: number) =>
+    addPointsToCurrentPath([{ x, y: 0, time, pathId: current().pathId }])
+  function take(...moves: [number, number][]) {
+    toggleDrawingNoVideo()
+    for (const [x, time] of moves) move(x, time)
+    appendFinalPoint(moves.at(-1)![1] + 0.05)
+    toggleDrawingNoVideo()
+  }
+
+  it('marks no break on the first take', () => {
+    take([1, 0], [2, 1])
+    expect(current().breaks).toBeUndefined()
+  })
+
+  it('marks where each later take starts, even at the time the last one stopped', () => {
+    take([1, 0], [2, 1])
+    take([50, 1.05], [51, 2])
+    take([90, 3])
+    expect(current().breaks).toEqual([1.05, 3])
+    expect(current().points.find((p) => p.time === 1.05)!.x).toBe(50)
+  })
+
+  it('waits for a real point, not one held at the old position', () => {
+    take([1, 0], [2, 1])
+    toggleDrawingNoVideo()
+    appendHoldPoints(1.5)
+    expect(current().breaks).toBeUndefined()
+    move(50, 1.6)
+    move(51, 1.7)
+    expect(current().breaks).toEqual([1.6])
+  })
+
+  it('marks no break when a new path is started mid-take', () => {
+    take([1, 0], [2, 1])
+    toggleDrawingNoVideo()
+    createNewPath('#0f0')
+    move(5, 0)
+    move(6, 1)
+    expect(current().breaks).toBeUndefined()
+  })
+
+  it('rewinding drops the breaks it passes and keeps earlier ones', () => {
+    take([1, 0], [2, 1])
+    take([50, 2], [51, 3])
+    take([90, 3.5], [91, 3.9])
+    handleRewindSpeculateMode()
+    expect(current().breaks).toEqual([2])
+    expect(current().points.at(-1)!.time).toBeLessThanOrEqual(2.95)
   })
 })

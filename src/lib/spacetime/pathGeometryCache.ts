@@ -11,6 +11,8 @@ export type WebglP5 = p5 & {
 }
 
 const GEOMETRY_CHUNK_SIZE = 256
+/** How far a dot rises through time, in seconds: enough for a direction, too short to see. */
+const DOT_SECONDS = 0.001
 
 type Chunk = { first: Point; last: Point; geometry: p5.Geometry }
 
@@ -41,24 +43,32 @@ export class PathGeometryCache {
     }
   }
 
-  draw(p: WebglP5, path: PathData, runs: readonly ColorRun[], toScene: (pt: Point) => Vec3) {
+  /** Draw a path as lines, or as a dot per point. */
+  draw(
+    p: WebglP5,
+    path: PathData,
+    runs: readonly ColorRun[],
+    toScene: (pt: Point) => Vec3,
+    dots = false
+  ) {
+    const drawRange = dots ? drawDots : drawVertices
     const { points } = path
     const cached = this.chunks.get(path.pathId) ?? new Map<string, Chunk>()
     const kept = new Map<string, Chunk>()
     for (const run of runs) {
       p.stroke(run.color)
       if (run.to === run.from) {
-        p.point(...toScene(points[run.from]))
+        drawDots(p, points, run.from, run.from + 1, toScene)
         continue
       }
       for (const [s, e] of chunkRanges(run.to - run.from + 1, GEOMETRY_CHUNK_SIZE)) {
         const [start, end] = [run.from + s, run.from + e]
         // Only the path's growing tail is drawn directly; everything else is settled.
         if (end === points.length && end - start <= GEOMETRY_CHUNK_SIZE) {
-          drawVertices(p, points, start, end, toScene)
+          drawRange(p, points, start, end, toScene)
           continue
         }
-        const key = `${start}:${end}`
+        const key = `${dots ? 'dots' : 'line'}:${start}:${end}`
         let chunk = cached.get(key)
         if (!chunk || chunk.first !== points[start] || chunk.last !== points[end - 1]) {
           if (chunk) {
@@ -68,7 +78,7 @@ export class PathGeometryCache {
           const geometry = p.buildGeometry(() => {
             p.noFill()
             p.stroke(0)
-            drawVertices(p, points, start, end, toScene)
+            drawRange(p, points, start, end, toScene)
           })
           chunk = { first: points[start], last: points[end - 1], geometry }
         }
@@ -93,6 +103,24 @@ function drawVertices(
   for (let i = start + 1; i < end; i++) {
     p.vertex(...toScene(points[i - 1]))
     p.vertex(...toScene(points[i]))
+  }
+  p.endShape()
+}
+
+/** A dot per point, as a very short line whose round caps make the dot. p5 can't build
+ * POINTS into a geometry, so real points would have to be sent again every frame. */
+function drawDots(
+  p: p5,
+  points: readonly Point[],
+  start: number,
+  end: number,
+  toScene: (pt: Point) => Vec3
+) {
+  p.beginShape(p.LINES)
+  for (let i = start; i < end; i++) {
+    const [x, y, z] = toScene(points[i])
+    p.vertex(x, y, z)
+    p.vertex(x, y, z + DOT_SECONDS)
   }
   p.endShape()
 }

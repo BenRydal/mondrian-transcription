@@ -20,6 +20,7 @@ export interface PathManifest {
   color: string
   visible?: boolean
   codes?: CodeInterval[]
+  breaks?: number[]
   count: number
   chunks: number[]
 }
@@ -56,6 +57,7 @@ export function manifestFor(path: PathData, chunks: number[]): PathManifest {
   if (path.name !== undefined) manifest.name = path.name
   if (path.visible !== undefined) manifest.visible = path.visible
   if (path.codes?.length) manifest.codes = path.codes
+  if (path.breaks?.length) manifest.breaks = path.breaks
   return manifest
 }
 
@@ -115,9 +117,9 @@ function pathSignature(chunks: readonly number[], count: number): number {
 }
 
 export function summarize(manifest: PathManifest): PathSummary {
-  // Codes stay in the manifest; snapshot listings only need the path's identity.
+  // Codes and breaks stay in the manifest; snapshot listings only need the path's identity.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { chunks, codes, ...rest } = manifest
+  const { chunks, codes, breaks, ...rest } = manifest
   return { ...rest, sig: pathSignature(chunks, manifest.count) }
 }
 

@@ -3,8 +3,9 @@ import { writable, get } from 'svelte/store'
 import type p5 from 'p5'
 import type { Point } from '../p5/types/sketch'
 import { clipCodes, type CodeInterval } from '../codes/codes'
+import { clipBreaks } from '../lines/lineBreaks'
 import { drawingConfig } from '../stores/drawingConfig'
-import { holdTimes, shouldKeepPoint, type TimedPoint } from '../timing/sampling'
+import { holdTimes, MIN_POINT_INTERVAL, shouldKeepPoint, type TimedPoint } from '../timing/sampling'
 import {
   speculateClock,
   syncSpeculateClock,
@@ -25,6 +26,8 @@ export interface PathData {
   name?: string
   visible?: boolean
   codes?: CodeInterval[]
+  /** Times of the points where recording resumed, each the start of a new line. */
+  breaks?: number[]
 }
 
 interface DrawingState {
@@ -66,6 +69,10 @@ function clearJumpingOnSeek(videoElement: VideoSource) {
 
 const syntheticPoints = new WeakSet<Point>()
 
+// Set when recording starts, until the first real point says where the new line begins.
+// Hold points don't count: they repeat the position the last line ended on.
+let startsNewLine = false
+
 export const STOPPED_TRACKING = {
   shouldTrackMouse: false,
   isDrawing: false,
@@ -91,6 +98,9 @@ function truncateAfter(path: PathData, time: number): PathData {
   const codes = clipCodes(path.codes, time)
   if (codes) truncated.codes = codes
   else delete truncated.codes
+  const breaks = clipBreaks(path.breaks, time)
+  if (breaks) truncated.breaks = breaks
+  else delete truncated.breaks
   return truncated
 }
 
@@ -205,6 +215,7 @@ export const drawingState = writable<DrawingState>(initialState)
 export function toggleDrawing(videoElement?: VideoSource) {
   drawingState.update((state) => {
     const newShouldTrack = !state.shouldTrackMouse
+    startsNewLine = newShouldTrack
 
     if (videoElement) {
       try {
@@ -237,6 +248,7 @@ export function toggleDrawing(videoElement?: VideoSource) {
 export function toggleDrawingNoVideo() {
   drawingState.update((state) => {
     const newShouldTrack = !state.shouldTrackMouse
+    startsNewLine = newShouldTrack
     return {
       ...state,
       shouldTrackMouse: newShouldTrack,
@@ -307,27 +319,39 @@ export function addPointsToCurrentPath(points: Point[], synthetic = false) {
 
     const currentPath = state.paths[index]
     const updatedPoints = [...currentPath.points]
+    let breaks = currentPath.breaks
     let changed = false
     for (const point of points) {
       const last = updatedPoints.at(-1)
+      const startsLine = startsNewLine && !synthetic
+      let { time } = point
       if (!shouldKeepPoint(last?.time, point.time)) {
         const replaces =
           !synthetic &&
           syntheticPoints.has(last!) &&
           point.time >= last!.time &&
           shouldKeepPoint(updatedPoints.at(-2)?.time, point.time)
-        if (!replaces) continue
-        updatedPoints.pop()
+        if (replaces) updatedPoints.pop()
+        // The clock stops between takes, so pressing again can land on the time of the last
+        // release. Keep both positions, a moment apart.
+        else if (startsLine && last!.time - time < MIN_POINT_INTERVAL)
+          time = last!.time + MIN_POINT_INTERVAL
+        else continue
       }
-      const stored = freezePoint(point)
+      const stored = freezePoint({ ...point, time })
       if (synthetic) syntheticPoints.add(stored)
+      if (startsLine) {
+        if (updatedPoints.length > 0) breaks = [...(breaks ?? []), time]
+        startsNewLine = false
+      }
       updatedPoints.push(stored)
       changed = true
     }
     if (!changed) return state
 
-    const paths = replacePathAt(state.paths, index, { ...currentPath, points: updatedPoints })
-    return { ...state, paths }
+    const updated: PathData = { ...currentPath, points: updatedPoints }
+    if (breaks) updated.breaks = breaks
+    return { ...state, paths: replacePathAt(state.paths, index, updated) }
   })
 }
 

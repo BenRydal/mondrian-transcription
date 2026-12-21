@@ -81,6 +81,38 @@ describe('PathGeometryCache', () => {
     expect(strokes.filter((c) => c !== 0)).toEqual(['#f00', '#0f0', '#f00'])
   })
 
+  it('draws dots as one tiny separate segment per point, joining none', () => {
+    const { p, shapes } = fakeP5()
+    const path = loopPath(300)
+    const runs = [
+      { color: '#f00', from: 0, to: 299 },
+      { color: '#0f0', from: 299, to: 299 },
+    ]
+    new PathGeometryCache().draw(p, path, runs, toScene, true)
+    expect(shapes.some((s) => s.built)).toBe(true)
+    const drawn = new Set<number>()
+    for (const { vertices } of shapes) {
+      for (let i = 0; i < vertices.length; i += 2) {
+        const [a, b] = [vertices[i], vertices[i + 1]]
+        expect(b.slice(0, 2)).toEqual(a.slice(0, 2))
+        expect(b[2] - a[2]).toBeCloseTo(0.001, 9)
+        drawn.add(a[2])
+      }
+    }
+    expect(drawn.size).toBe(300)
+  })
+
+  it('rebuilds instead of reusing cached lines when switched to dots', () => {
+    const { p, shapes, freed } = fakeP5()
+    const cache = new PathGeometryCache()
+    const path = loopPath(300)
+    const runs = [{ color: '#f00', from: 0, to: 299 }]
+    cache.draw(p, path, runs, toScene)
+    cache.draw(p, path, runs, toScene, true)
+    expect(shapes.filter((s) => s.built)).toHaveLength(2)
+    expect(freed()).toBe(1)
+  })
+
   it('reuses settled chunks across frames and frees the ones a new code replaces', () => {
     const { p, shapes, freed } = fakeP5()
     const cache = new PathGeometryCache()

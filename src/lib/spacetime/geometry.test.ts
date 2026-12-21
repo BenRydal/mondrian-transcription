@@ -12,6 +12,7 @@ import {
   MIN_TIME_SPAN,
   orbitEye,
   releaseVelocity,
+  sceneStrokeWeight,
   timeAxis,
   timeExtent,
   toScenePoint,
@@ -325,5 +326,18 @@ describe('markerPoint', () => {
     expect(markerPoint(points, 1, true, false)).toBe(points[2])
     expect(markerPoint(points, 7, true, true)).toEqual({ x: 3, y: 3, time: 7 })
     expect(markerPoint([], 7, true, true)).toBeNull()
+  })
+})
+
+describe('sceneStrokeWeight', () => {
+  it('scales with the setting, with the current path thicker', () => {
+    expect(sceneStrokeWeight(5, true)).toBeCloseTo(3.5)
+    expect(sceneStrokeWeight(5, false)).toBeCloseTo(1.5)
+    expect(sceneStrokeWeight(10, true)).toBeCloseTo(7)
+  })
+
+  it('stays visible at the thinnest settings', () => {
+    expect(sceneStrokeWeight(1, true)).toBe(1)
+    expect(sceneStrokeWeight(1, false)).toBe(1)
   })
 })

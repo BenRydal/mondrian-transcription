@@ -7,6 +7,7 @@
   import { drawingConfig } from '$lib/stores/drawingConfig'
   import { PathGeometryCache, type WebglP5 } from '$lib/spacetime/pathGeometryCache'
   import { colorRuns } from '$lib/codes/colorRuns'
+  import { pathRuns } from '$lib/lines/lineBreaks'
   import { drawnCodes } from '$lib/stores/codeRecorder'
   import { isShortcutEvent } from '$lib/utils/keyboard'
   import { clamp } from '$lib/utils/math'
@@ -28,6 +29,7 @@
     MIN_ZOOM,
     orbitEye,
     releaseVelocity,
+    sceneStrokeWeight,
     timeAxis,
     timeExtent,
     toScenePoint,
@@ -99,6 +101,7 @@
       }
 
       const rotation = config.floorPlanRotation
+      const dots = config.lineStyle === 'dots'
       geometryCache.invalidateUnless(p, `${imgW}x${imgH}@${rotation}`)
       geometryCache.retainPaths(p, new Set(state.paths.map((path) => path.pathId)))
 
@@ -163,9 +166,11 @@
         if (path.visible === false || path.points.length === 0) continue
         const isCurrent = path.pathId === state.currentPathId
         const codes = drawnCodes(path)
-        p.strokeWeight(isCurrent ? 3.5 : 1.5)
-        geometryCache.draw(p, path, colorRuns(path.points, codes, path.color, codeColors), toScene)
-        const head = headOf(path)
+        p.strokeWeight(sceneStrokeWeight(config.strokeWeight, isCurrent))
+        const runs = pathRuns(path, codes, codeColors, config.lineStyle)
+        geometryCache.draw(p, path, runs, toScene, dots)
+        // Held positions get dots of their own, so there is no live line to draw.
+        const head = dots ? null : headOf(path)
         if (!head) continue
         // The live line up to now is colored by whatever codes cover it, held ones included.
         const last = path.points.at(-1)!

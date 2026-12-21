@@ -14,6 +14,12 @@ export const MAX_PITCH = Math.PI / 2 - 0.01
 export const MIN_ZOOM = 0.4
 export const MAX_ZOOM = 3
 
+/** A path's thickness in 3D for the stroke weight setting. Thinner than in 2D, as the view is
+ * more crowded, but never too thin to see. */
+export function sceneStrokeWeight(strokeWeight: number, isCurrent: boolean): number {
+  return Math.max(1, strokeWeight * (isCurrent ? 0.7 : 0.3))
+}
+
 export function toScenePoint(
   pt: TimedPoint,
   imgW: number,
