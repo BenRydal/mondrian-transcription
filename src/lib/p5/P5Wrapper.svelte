@@ -21,6 +21,7 @@
     handleForward,
     handleRewind,
     STOPPED_TRACKING,
+    waitingPoint,
   } from '../stores/drawingState'
   import {
     setupDrawing,
@@ -58,6 +59,7 @@
   import { isShortcutEvent } from '$lib/utils/keyboard'
   import { hasRecordedData } from '$lib/stores/sessionRecovery'
   import { clamp } from '$lib/utils/math'
+  import { formatClock } from '$lib/utils/time'
   import { speculateClock } from '$lib/timing/sessionClocks'
   import SpaceTimeView from '../components/spacetime/SpaceTimeView.svelte'
   import { stepPlaybackRate, viewPrefs } from '$lib/stores/viewPrefs'
@@ -90,6 +92,12 @@
   const videoHeight = $derived(videoHeightPercent($drawingConfig))
   const showSpaceTime = $derived($drawingConfig.showSpaceTime)
   const hasRecordedPaths = $derived(hasRecordedData($drawingState.paths))
+
+  const pathEnd = $derived(findCurrentPath($drawingState)?.points.at(-1)?.time ?? 0)
+  // Short waits, such as after stepping back a frame, are over before a message could be read.
+  const showWaiting = $derived(
+    $drawingState.shouldTrackMouse && $waitingPoint !== null && pathEnd - $waitingPoint.time > 1
+  )
 
   function spaceTimeNow() {
     return $drawingConfig.isTranscriptionMode
@@ -712,6 +720,21 @@
     <VideoControls videoElement={source} />
   {:else if showSpeculateControls}
     <SpeculateControls left={showSplit ? ($drawingConfig.splitPosition + 100) / 2 : 50} />
+  {/if}
+
+  {#if showWaiting}
+    <div
+      class="absolute top-4 left-4 right-4 flex justify-center pointer-events-none"
+      role="status"
+    >
+      <div class="alert alert-info shadow-lg max-w-md">
+        <IconInfo class="h-5 w-5" />
+        <span class="text-sm">
+          Already recorded up to {formatClock(pathEnd)}. New tracing and codes start there. To redo
+          this part instead, press R to jump back, which deletes everything after it.
+        </span>
+      </div>
+    </div>
   {/if}
 
   <!-- Assets needed for recovered session -->

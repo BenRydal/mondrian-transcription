@@ -73,6 +73,10 @@ const syntheticPoints = new WeakSet<Point>()
 // Hold points don't count: they repeat the position the last line ended on.
 let startsNewLine = false
 
+/** Set while a take has not reached the end of its path, so nothing is being recorded yet.
+ * Holds the pointer's latest position, and the time the wait began. */
+export const waitingPoint = writable<Point | null>(null)
+
 export const STOPPED_TRACKING = {
   shouldTrackMouse: false,
   isDrawing: false,
@@ -211,6 +215,7 @@ export function handleRewind(source: VideoSource | null) {
 export const drawingState = writable<DrawingState>(initialState)
 
 export function toggleDrawing(videoElement?: VideoSource) {
+  waitingPoint.set(null)
   drawingState.update((state) => {
     const newShouldTrack = !state.shouldTrackMouse
     startsNewLine = newShouldTrack
@@ -244,6 +249,7 @@ export function toggleDrawing(videoElement?: VideoSource) {
 }
 
 export function toggleDrawingNoVideo() {
+  waitingPoint.set(null)
   drawingState.update((state) => {
     const newShouldTrack = !state.shouldTrackMouse
     startsNewLine = newShouldTrack
@@ -309,6 +315,7 @@ export function replacePathsWithImported(
 }
 
 export function addPointsToCurrentPath(points: Point[], synthetic = false) {
+  let waiting = get(waitingPoint)
   drawingState.update((state) => {
     if (!state.shouldTrackMouse || points.length === 0) return state
 
@@ -323,34 +330,43 @@ export function addPointsToCurrentPath(points: Point[], synthetic = false) {
       const last = updatedPoints.at(-1)
       const startsLine = startsNewLine && !synthetic
       let { time } = point
-      if (!shouldKeepPoint(last?.time, point.time)) {
-        const replaces =
-          !synthetic &&
-          syntheticPoints.has(last!) &&
-          point.time >= last!.time &&
-          shouldKeepPoint(updatedPoints.at(-2)?.time, point.time)
-        if (replaces) updatedPoints.pop()
-        // The clock stops between takes, so pressing again can land on the time of the last
-        // release. Keep both positions, a moment apart.
-        else if (startsLine && last!.time - time < MIN_POINT_INTERVAL)
+      if (!shouldKeepPoint(last?.time, time)) {
+        if (startsLine && last!.time - time < MIN_POINT_INTERVAL) {
+          // A take can start at the time the last one ended. Keep both positions, a moment apart.
           time = last!.time + MIN_POINT_INTERVAL
-        else continue
+        } else {
+          const replaces =
+            !synthetic &&
+            syntheticPoints.has(last!) &&
+            time >= last!.time &&
+            shouldKeepPoint(updatedPoints.at(-2)?.time, time)
+          if (!replaces) {
+            if (startsLine) waiting = { ...point, time: waiting?.time ?? time }
+            continue
+          }
+          updatedPoints.pop()
+        }
       }
       const stored = freezePoint({ ...point, time })
       if (synthetic) syntheticPoints.add(stored)
       if (startsLine) {
         if (updatedPoints.length > 0) breaks = [...(breaks ?? []), time]
         startsNewLine = false
+        waiting = null
       }
       updatedPoints.push(stored)
       changed = true
     }
     if (!changed) return state
 
-    const updated: PathData = { ...currentPath, points: updatedPoints }
-    if (breaks) updated.breaks = breaks
-    return { ...state, paths: replacePathAt(state.paths, index, updated) }
+    const paths = replacePathAt(state.paths, index, {
+      ...currentPath,
+      points: updatedPoints,
+      breaks,
+    })
+    return { ...state, paths }
   })
+  waitingPoint.set(waiting)
 }
 
 export function appendFinalPoint(time: number) {
@@ -367,6 +383,12 @@ export function appendHoldPoints(now: number) {
   const state = get(drawingState)
   const lastPoint = findCurrentPath(state)?.points.at(-1)
   if (!state.shouldTrackMouse || !lastPoint) return
+  const waiting = get(waitingPoint)
+  if (waiting && now >= lastPoint.time) {
+    // The video has caught up, so the new line starts here even if the pointer is held still.
+    addPointsToCurrentPath([{ ...waiting, time: now }])
+    return
+  }
   const { x, y, pathId } = lastPoint
   addPointsToCurrentPath(
     holdTimes(lastPoint.time, now).map((time) => ({ x, y, time, pathId })),

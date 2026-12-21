@@ -2,14 +2,16 @@ import type { VideoSource } from '../../video/source'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { get } from 'svelte/store'
 import type p5 from 'p5'
-import { sampleHold, setupDrawing } from './drawing'
+import { sampleCodes, sampleHold, setupDrawing } from './drawing'
 import {
   addPointsToCurrentPath,
   appendFinalPoint,
   drawingState,
   handleForwardSpeculateMode,
   replacePathsWithImported,
+  waitingPoint,
 } from '../../stores/drawingState'
+import { discardOpenCodes, pressCode, releaseAllCodes } from '../../stores/codeRecorder'
 import { drawingConfig } from '../../stores/drawingConfig'
 import { mediaClock, speculateClock } from '../../timing/sessionClocks'
 import { resamplePath } from '../../timing/sampling'
@@ -194,18 +196,18 @@ describe('a real move right after a hold point', () => {
   })
 })
 
+const at = (x: number, timeStamp: number) =>
+  ({ clientX: x, clientY: 10, timeStamp, target: null }) as unknown as PointerEvent
+
+// Speculate mode with a floor plan the size of the canvas, so positions map one to one.
+function setup() {
+  drawingConfig.update((c) => ({ ...c, isTranscriptionMode: false, showSpaceTime: false }))
+  replacePathsWithImported([{ name: '', points: [] }])
+  drawingState.update((s) => ({ ...s, imageWidth: 1000, imageHeight: 1000 }))
+  return setupDrawing({ width: 1000, height: 1000 } as p5, () => null)
+}
+
 describe('pressing somewhere new after a pause', () => {
-  const at = (x: number, timeStamp: number) =>
-    ({ clientX: x, clientY: 10, timeStamp, target: null }) as unknown as PointerEvent
-
-  // Speculate mode with a floor plan the size of the canvas, so positions map one to one.
-  function setup() {
-    drawingConfig.update((c) => ({ ...c, isTranscriptionMode: false, showSpaceTime: false }))
-    replacePathsWithImported([{ name: '', points: [] }])
-    drawingState.update((s) => ({ ...s, imageWidth: 1000, imageHeight: 1000 }))
-    return setupDrawing({ width: 1000, height: 1000 } as p5, () => null)
-  }
-
   it.each(['hold', 'toggle'])('starts the new line where it was pressed (%s)', (mode) => {
     const d = setup()
     const down = (e: PointerEvent) =>
@@ -229,5 +231,121 @@ describe('pressing somewhere new after a pause', () => {
     expect(before.every((p) => p.x < 400)).toBe(true)
     if (mode === 'hold') expect(Math.round(before.at(-1)!.x)).toBe(300)
     recorded.slice(1).forEach((p, i) => expect(p.time).toBeGreaterThan(recorded[i].time))
+  })
+})
+
+describe('recording from before the end of the path', () => {
+  const current = () => get(drawingState).paths[0]
+
+  /** Record from 10 s to 14 s, then move the video to `time` and press at x = 900. */
+  function resumeFrom(time: number) {
+    const d = setup()
+    drawingConfig.update((c) => ({ ...c, isTranscriptionMode: true, splitPosition: 0 }))
+    const video = {
+      currentTime: 10,
+      duration: 100,
+      paused: true,
+      playbackRate: 1,
+      play() {
+        this.paused = false
+        return Promise.resolve()
+      },
+      pause() {
+        this.paused = true
+      },
+    }
+    const source = video as unknown as VideoSource
+    const event = (x: number) => at(x, performance.now())
+    const playTo = (t: number) => {
+      video.currentTime = t
+      sampleHold(source, performance.now())
+      sampleCodes(source, performance.now())
+    }
+    const moveTo = (x: number) => d.handleMove(event(x), source)
+    const release = (x: number) => d.handleHoldEnd(event(x), source)
+
+    d.handleHoldStart(event(100), source)
+    for (let t = 11; t <= 14; t++) {
+      video.currentTime = t
+      moveTo(t * 10)
+    }
+    release(140)
+    const original = current()
+
+    video.currentTime = time
+    d.handleHoldStart(event(900), source)
+    return { original, playTo, moveTo, release }
+  }
+
+  /** The original is untouched, and one new line follows it, held at `x`. */
+  function expectNewLineAt(x: number, original: ReturnType<typeof current>) {
+    const { points, breaks } = current()
+    const count = original.points.length
+    expect(points.slice(0, count)).toEqual(original.points)
+    const line = points.slice(count)
+    expect(line.length).toBeGreaterThan(3)
+    expect(line.every((p) => Math.round(p.x) === x)).toBe(true)
+    expect(breaks).toEqual([line[0].time])
+    expect(get(waitingPoint)).toBeNull()
+  }
+
+  it('changes nothing while waiting, and remembers when the wait began', () => {
+    const { original, playTo, moveTo } = resumeFrom(12)
+    playTo(13)
+    moveTo(800)
+    playTo(13.5)
+    expect(current()).toEqual(original)
+    expect(Math.round(get(waitingPoint)!.x)).toBe(800)
+    expect(get(waitingPoint)!.time).toBeCloseTo(12, 1)
+  })
+
+  it('codes nothing while waiting, and starts a held code once the video catches up', () => {
+    const { original, playTo } = resumeFrom(12)
+    pressCode(0)
+    playTo(13)
+    playTo(13.9)
+    expect(current().codes).toBeUndefined()
+    playTo(14.1)
+    playTo(14.6)
+    releaseAllCodes()
+    playTo(14.7)
+    const [code, ...others] = current().codes!
+    discardOpenCodes()
+    expect(others).toEqual([])
+    expect(code.start).toBeGreaterThan(original.points.at(-1)!.time)
+    expect(code.start).toBeCloseTo(14.1, 1)
+  })
+
+  it('starts a new line where the pointer is held once the video catches up', () => {
+    const { original, playTo } = resumeFrom(12)
+    playTo(13)
+    playTo(14.1)
+    playTo(14.6)
+    expectNewLineAt(900, original)
+  })
+
+  it('starts at the latest position if the pointer moved while waiting', () => {
+    const { original, playTo, moveTo } = resumeFrom(12)
+    playTo(13)
+    moveTo(800)
+    playTo(14.1)
+    playTo(14.6)
+    expectNewLineAt(800, original)
+  })
+
+  it('starts where pressed after stepping back a frame', () => {
+    const { original, playTo } = resumeFrom(14 - 1 / 30)
+    playTo(14.02)
+    playTo(14.5)
+    expectNewLineAt(900, original)
+  })
+
+  it('records nothing if stopped before the video catches up', () => {
+    const { original, playTo, release } = resumeFrom(12)
+    playTo(13)
+    expect(get(waitingPoint)).not.toBeNull()
+    release(800)
+    expect(current()).toEqual(original)
+    expect(get(waitingPoint)).toBeNull()
   })
 })

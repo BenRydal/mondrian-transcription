@@ -11,6 +11,7 @@ import {
   syncClockToCurrentPath,
   toggleDrawing,
   toggleDrawingNoVideo,
+  waitingPoint,
   type PathData,
 } from '../../stores/drawingState'
 import { drawingConfig, getSplitPositionForMode } from '../../stores/drawingConfig'
@@ -174,9 +175,10 @@ export function sampleHold(video?: VideoSource | null, perfMs = performance.now(
   if (now !== null) appendHoldPoints(now)
 }
 
-/** Open, extend or close code intervals against the recording clock. */
+/** Open, extend or close code intervals against the recording clock. Nothing is coded while
+ * waiting, so what is already recorded stays as it is. */
 export function sampleCodes(video?: VideoSource | null, perfMs = performance.now()) {
-  syncCodes(recordingClockTime(video, perfMs))
+  syncCodes(get(waitingPoint) ? null : recordingClockTime(video, perfMs))
 }
 
 export function drawPaths(p5: p5, layer: PathLayer) {

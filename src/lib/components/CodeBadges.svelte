@@ -1,11 +1,12 @@
 <script lang="ts">
   import { heldCodes } from '$lib/stores/codeRecorder'
   import { drawingConfig } from '$lib/stores/drawingConfig'
-  import { drawingState } from '$lib/stores/drawingState'
+  import { drawingState, waitingPoint } from '$lib/stores/drawingState'
   import { codeName } from '$lib/codes/codes'
 
   const slots = $derived([...$heldCodes].sort((a, b) => a - b))
-  const isRecording = $derived($drawingState.shouldTrackMouse)
+  const isWaiting = $derived($drawingState.shouldTrackMouse && $waitingPoint !== null)
+  const isRecording = $derived($drawingState.shouldTrackMouse && !isWaiting)
 </script>
 
 {#if slots.length > 0}
@@ -28,7 +29,11 @@
       </div>
     {/each}
     {#if !isRecording}
-      <span class="text-xs bg-base-100/80 rounded px-1">Not recording — nothing coded</span>
+      <span class="text-xs bg-base-100/80 rounded px-1"
+        >{isWaiting
+          ? 'Already recorded — nothing coded yet'
+          : 'Not recording — nothing coded'}</span
+      >
     {/if}
   </div>
 {/if}

@@ -69,6 +69,8 @@ No installation required—runs entirely in your browser.
 
 For transcribing movement from video. Load a video (a local file, or one of the example videos in the Data panel) and a floor plan side-by-side, then trace movement as the video plays. Points are timestamped to video playback time.
 
+Scrubbing back never changes what a path has already recorded, movement or codes. If you start recording before the path's end, Mondrian shows a message and waits: new tracing and codes start once the video reaches that point. To redo part of a path instead, press `R` to jump back, which deletes everything the path recorded after the point you land on.
+
 ### Speculate Mode
 
 For sketching movement without video. Load only a floor plan and draw paths freely. Useful for imagining how people or things could move, planning, and hypothetical scenarios, or working from memory.

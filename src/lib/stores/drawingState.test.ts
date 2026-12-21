@@ -222,8 +222,9 @@ describe('line breaks', () => {
     take([1, 0], [2, 1])
     take([50, 1.05], [51, 2])
     take([90, 3])
-    expect(current().breaks).toEqual([1.05, 3])
-    expect(current().points.find((p) => p.time === 1.05)!.x).toBe(50)
+    expect(current().breaks).toEqual([1.06, 3])
+    const xAt = (time: number) => current().points.find((p) => p.time === time)?.x
+    expect([xAt(1.05), xAt(1.06)]).toEqual([2, 50])
   })
 
   it('waits for a real point, not one held at the old position', () => {
