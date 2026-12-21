@@ -53,7 +53,7 @@ No installation required—runs entirely in your browser.
 - **Click or Hold to Draw** — Click to start and stop tracing, or hold the pointer down and let go to pause (Settings → Recording).
 - **Multi-Scale Support** — Works for gesture-level, room-level, or building-level movement.
 - **Multiple Paths** — Track multiple people or objects with color-coded, renamable paths, with optional trails for the other paths.
-- **Coding While Tracing** — Hold `1`–`6` while recording to code stretches of a path. Name and color the codes in the Codes panel.
+- **Coding While Tracing** — Hold a number key while recording to code stretches of a path. Start with three codes and add up to nine, each with its own name and color, in the Codes panel.
 - **3D Space-Time View** — Turn on 3D in the top bar to watch paths rise through time above the floor plan while you draw.
 - **Frame-Rate Independent Timing** — Points are timestamped from pointer events on one session clock and exported on a shared time grid.
 - **Autosave, Checkpoints and Sessions** — Work is saved in the browser as you go, with named checkpoints, earlier versions, per-path restore and multiple sessions.
@@ -95,7 +95,7 @@ Everything stays on your device. To keep work somewhere else, use **Export** or 
 | ----------- | ----------------------------------------------- |
 | `F`         | Jump forward (5 s with video, 1 s in Speculate) |
 | `R`         | Jump back (5 s with video, 1 s in Speculate)    |
-| `1`–`6`     | Hold while recording to code the current path   |
+| `1`–`9`     | Hold while recording to code the current path   |
 | `S`         | Pause or resume the 3D spin                     |
 | `←` `→`     | Step one frame while paused (video)             |
 | `Shift ←/→` | Step one second while paused (video)            |

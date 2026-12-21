@@ -27,7 +27,7 @@
     type PathData,
   } from '$lib/stores/drawingState'
   import { drawingConfig } from '$lib/stores/drawingConfig'
-  import { sanitizeCodeDefs } from '$lib/codes/codes'
+  import { codesNeeded, sanitizeCodeDefs } from '$lib/codes/codes'
   import { discardOpenCodes } from '$lib/stores/codeRecorder'
   import { invalidateSpeculateClock } from '$lib/timing/sessionClocks'
   import { hasRecordedData } from '$lib/stores/sessionRecovery'
@@ -360,7 +360,7 @@
       speculateScale: meta.config.speculateScale,
       isContinuousMode: meta.config.isContinuousMode,
       floorPlanRotation: meta.config.floorPlanRotation ?? 0,
-      codeDefs: sanitizeCodeDefs(meta.config.codeDefs),
+      codeDefs: sanitizeCodeDefs(meta.config.codeDefs, codesNeeded(paths)),
     }))
 
     discardOpenCodes()
@@ -456,6 +456,11 @@
     const label = entry ? pathLabel(entry.paths, pathId) : 'path'
     await pin(`Before restoring ${label}`)
     invalidateSpeculateClock()
+    // The saved path may use codes that have been removed since.
+    drawingConfig.update((c) => ({
+      ...c,
+      codeDefs: sanitizeCodeDefs(c.codeDefs, codesNeeded([path])),
+    }))
     drawingState.update((state) => {
       const paths = [...state.paths]
       const index = paths.findIndex((p) => p.pathId === pathId)

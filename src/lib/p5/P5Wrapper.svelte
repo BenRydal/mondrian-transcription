@@ -198,7 +198,7 @@
   onMount(() => {
     const handleKeydown = (e: KeyboardEvent) => {
       if (!isShortcutEvent(e)) return
-      const codeSlot = codeSlotForKey(e.code)
+      const codeSlot = codeSlotForKey(e.code, $drawingConfig.codeDefs.length)
       if (codeSlot !== null) {
         e.preventDefault()
         if (!e.repeat) {

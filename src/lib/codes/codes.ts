@@ -1,11 +1,13 @@
-export const CODE_SLOT_COUNT = 6
+/** One code per number key, 1-9. */
+export const MAX_CODES = 9
+const DEFAULT_CODE_COUNT = 3
 
 export interface CodeDef {
   name: string
   color: string
 }
 
-/** A coded stretch of one path. `slot` (0-5) maps to key slot+1 and to its CodeDef, so
+/** A coded stretch of one path. `slot` (0-8) maps to key slot+1 and to its CodeDef, so
  * renaming a code after recording renames it everywhere, including the export. */
 export interface CodeInterval {
   slot: number
@@ -13,32 +15,71 @@ export interface CodeInterval {
   end: number
 }
 
-// Okabe-Ito colors, chosen to stay distinct from the pure RGB path colors.
-const DEFAULT_CODE_COLORS = ['#E69F00', '#56B4E9', '#009E73', '#CC79A7', '#0072B2', '#D55E00']
+// Six Okabe-Ito colors, chosen to stay distinct from the pure RGB path colors, then three
+// picked to stay about as far from those, the path colors and the mixed-code grey, including
+// under simulated color blindness.
+const CODE_COLORS = [
+  '#E69F00',
+  '#56B4E9',
+  '#009E73',
+  '#CC79A7',
+  '#0072B2',
+  '#D55E00',
+  '#332288',
+  '#FFB3A7',
+  '#661100',
+]
 
-export const DEFAULT_CODE_DEFS: readonly CodeDef[] = DEFAULT_CODE_COLORS.map((color, i) => ({
-  name: `Code ${i + 1}`,
-  color,
-}))
+const defaultCodeDef = (slot: number): CodeDef => ({
+  name: `Code ${slot + 1}`,
+  color: CODE_COLORS[slot],
+})
+
+export const DEFAULT_CODE_DEFS: readonly CodeDef[] = Array.from(
+  { length: DEFAULT_CODE_COUNT },
+  (_, slot) => defaultCodeDef(slot)
+)
+
+export function addCodeDef(defs: readonly CodeDef[]): CodeDef[] {
+  return defs.length < MAX_CODES ? [...defs, defaultCodeDef(defs.length)] : [...defs]
+}
+
+/** How many codes must be defined to cover every slot these paths use. */
+export function codesNeeded(paths: readonly { codes?: readonly CodeInterval[] }[]): number {
+  let needed = 0
+  for (const { codes } of paths) {
+    for (const { slot } of codes ?? []) needed = Math.max(needed, slot + 1)
+  }
+  return needed
+}
+
+/** The keys for this many codes, as shown in help text. */
+export function codeKeysLabel(count: number): string {
+  return count > 1 ? `1–${count}` : '1'
+}
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 
 /** The slot for a physical number key (top row or numpad), so Shift and layouts where
- * digits need Shift still work. */
-export function codeSlotForKey(code: string): number | null {
+ * digits need Shift still work. Null for keys past the last of `count` codes. */
+export function codeSlotForKey(code: string, count = MAX_CODES): number | null {
   const match = /^(?:Digit|Numpad)([1-9])$/.exec(code)
   if (!match) return null
   const slot = Number(match[1]) - 1
-  return slot < CODE_SLOT_COUNT ? slot : null
+  return slot < count ? slot : null
 }
 
 export function codeName(defs: readonly CodeDef[], slot: number): string {
-  return defs[slot]?.name.trim() || DEFAULT_CODE_DEFS[slot]?.name || `Code ${slot + 1}`
+  return defs[slot]?.name.trim() || `Code ${slot + 1}`
 }
 
-export function sanitizeCodeDefs(raw: unknown): CodeDef[] {
+/** Saved definitions made safe to use, keeping as many as were saved. At least `needed` come
+ * back, so every code already on a path has a name and color. */
+export function sanitizeCodeDefs(raw: unknown, needed = 0): CodeDef[] {
   const list = Array.isArray(raw) ? raw : []
-  return DEFAULT_CODE_DEFS.map((fallback, i) => {
+  const count = Math.min(Math.max(list.length || DEFAULT_CODE_COUNT, needed), MAX_CODES)
+  return Array.from({ length: count }, (_, i) => {
+    const fallback = defaultCodeDef(i)
     const r = list[i] as Partial<CodeDef> | undefined
     return {
       name: typeof r?.name === 'string' ? r.name : fallback.name,
@@ -48,7 +89,7 @@ export function sanitizeCodeDefs(raw: unknown): CodeDef[] {
 }
 
 const isSlot = (v: unknown): v is number =>
-  Number.isInteger(v) && (v as number) >= 0 && (v as number) < CODE_SLOT_COUNT
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) < MAX_CODES
 
 export function sanitizeCodeIntervals(raw: unknown): CodeInterval[] | undefined {
   if (!Array.isArray(raw)) return undefined

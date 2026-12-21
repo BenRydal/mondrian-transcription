@@ -1,22 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addCodeDef,
   clipCodes,
   codeCsv,
   codeSlotForKey,
+  codesNeeded,
   DEFAULT_CODE_DEFS,
+  MAX_CODES,
   sanitizeCodeDefs,
   sanitizeCodeIntervals,
 } from './codes'
 
 describe('codeSlotForKey', () => {
-  it('maps the top-row and numpad 1-6 to slots 0-5', () => {
+  it('maps the top-row and numpad 1-9 to slots 0-8', () => {
     expect(codeSlotForKey('Digit1')).toBe(0)
-    expect(codeSlotForKey('Digit6')).toBe(5)
+    expect(codeSlotForKey('Digit9')).toBe(8)
     expect(codeSlotForKey('Numpad3')).toBe(2)
   })
 
-  it('ignores other keys, including 7-9 and 0', () => {
-    for (const code of ['Digit7', 'Digit9', 'Digit0', 'Numpad0', 'KeyG', 'Space']) {
+  it('ignores keys past the last defined code', () => {
+    expect(codeSlotForKey('Digit3', 3)).toBe(2)
+    expect(codeSlotForKey('Digit4', 3)).toBeNull()
+  })
+
+  it('ignores other keys, including 0', () => {
+    for (const code of ['Digit0', 'Numpad0', 'KeyG', 'Space']) {
       expect(codeSlotForKey(code)).toBeNull()
     }
   })
@@ -26,9 +34,31 @@ describe('sanitizeCodeDefs', () => {
   it('falls back to the defaults for anything missing or malformed', () => {
     expect(sanitizeCodeDefs(undefined)).toEqual(DEFAULT_CODE_DEFS)
     const defs = sanitizeCodeDefs([{ name: 'gesture', color: 'red' }, null])
-    expect(defs).toHaveLength(6)
+    expect(defs).toHaveLength(2)
     expect(defs[0]).toEqual({ name: 'gesture', color: DEFAULT_CODE_DEFS[0].color })
     expect(defs[1]).toEqual(DEFAULT_CODE_DEFS[1])
+  })
+
+  it('keeps as many codes as were saved, up to one per key', () => {
+    expect(DEFAULT_CODE_DEFS).toHaveLength(3)
+    expect(sanitizeCodeDefs(Array(6).fill({}))).toHaveLength(6)
+    expect(sanitizeCodeDefs(Array(12).fill({}))).toHaveLength(MAX_CODES)
+  })
+
+  it('adds back definitions for codes that paths still use', () => {
+    const paths = [{}, { codes: [{ slot: 4, start: 0, end: 1 }] }]
+    const defs = sanitizeCodeDefs([{ name: 'gesture' }], codesNeeded(paths))
+    expect(defs.map((d) => d.name)).toEqual(['gesture', 'Code 2', 'Code 3', 'Code 4', 'Code 5'])
+  })
+})
+
+describe('addCodeDef', () => {
+  it('adds codes with distinct colors until every key has one', () => {
+    let defs = [...DEFAULT_CODE_DEFS]
+    for (let i = 0; i < 10; i++) defs = addCodeDef(defs)
+    expect(defs).toHaveLength(MAX_CODES)
+    expect(new Set(defs.map((d) => d.color)).size).toBe(MAX_CODES)
+    expect(defs[8].name).toBe('Code 9')
   })
 })
 
@@ -37,7 +67,7 @@ describe('sanitizeCodeIntervals', () => {
     expect(
       sanitizeCodeIntervals([
         { slot: 0, start: 1, end: 2 },
-        { slot: 6, start: 1, end: 2 },
+        { slot: 9, start: 1, end: 2 },
         { slot: 1, start: 3, end: 3 },
         { slot: 1, start: NaN, end: 3 },
         null,
