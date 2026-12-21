@@ -107,7 +107,8 @@ function replacePathAt(paths: PathData[], index: number, path: PathData): PathDa
 function truncateAfter(path: PathData, time: number): PathData {
   return {
     ...path,
-    points: path.points.filter((point) => point.time <= time),
+    // A path can start at exactly 0, so rewinding all the way there has to clear that point too.
+    points: time > 0 ? path.points.filter((point) => point.time <= time) : [],
     codes: clipCodes(path.codes, time),
     breaks: clipBreaks(path.breaks, time),
   }
