@@ -24,8 +24,8 @@ import { lastIndexAtOrBefore, trailRange } from '../../timing/timeWindow'
 import { viewPrefs } from '../../stores/viewPrefs'
 import { applyAffine, imageToDisplay, type PathLayer } from './pathLayer'
 import { pulseClock, pulseScale } from '../../utils/pulse'
-import { openCodes, syncCodes } from '../../stores/codeRecorder'
-import type { CodeDef, CodeInterval } from '../../codes/codes'
+import { drawnCodes, syncCodes } from '../../stores/codeRecorder'
+import { colorRuns } from '../../codes/colorRuns'
 
 type CanvasPos = { x: number; y: number }
 
@@ -189,6 +189,7 @@ export function drawPaths(p5: p5, layer: PathLayer) {
   const rect = getFittedImageDisplayRect(p5, getSplitPositionForMode(), imgW, imgH, rotation)
   const m = imageToDisplay(imgW, imgH, rotation, rect)
   const toDisplay = (pt: { x: number; y: number }) => applyAffine(m, pt)
+  const codeColors = config.codeDefs.map((def) => def.color)
 
   const ctx = p5.drawingContext as CanvasRenderingContext2D
   layer.draw(ctx, {
@@ -202,15 +203,14 @@ export function drawPaths(p5: p5, layer: PathLayer) {
       imgH,
       strokeWeight: config.strokeWeight,
       continuous: config.isContinuousMode,
+      codeColors,
     },
     transform: m,
-    paths: state.paths,
+    paths: state.paths.map((path) => ({ ...path, codes: drawnCodes(path) })),
     recording: state.shouldTrackMouse,
   })
 
   p5.push()
-
-  drawCodes(p5, state.paths, config.codeDefs, toDisplay, config.strokeWeight)
 
   // Draw pulsing endpoints
   const currentEndpoint = findCurrentPath(state)?.points.at(-1) ?? null
@@ -220,7 +220,7 @@ export function drawPaths(p5: p5, layer: PathLayer) {
   if (trailSeconds > 0 && (state.isDrawing || state.isVideoPlaying)) {
     for (const path of state.paths) {
       if (path.pathId === state.currentPathId || path.visible === false) continue
-      drawTrail(p5, path, sessionTime, trailSeconds, toDisplay, config.strokeWeight)
+      drawTrail(p5, path, codeColors, sessionTime, trailSeconds, toDisplay, config.strokeWeight)
     }
   }
 
@@ -253,63 +253,14 @@ function findSyncedEndpoint(path: PathData, sessionTime: number): Point | null {
   return path.points[lastIndexAtOrBefore(path.points, sessionTime)] ?? null
 }
 
-const CODE_ALPHA = 150
-
-/** Overlay each coded stretch of a path in its code's color, including ones still held. */
-function drawCodes(
-  p5: p5,
-  paths: readonly PathData[],
-  defs: readonly CodeDef[],
-  toDisplay: (pt: { x: number; y: number }) => { x: number; y: number },
-  strokeWeight: number
-) {
-  const live = new Map<number, CodeInterval[]>()
-  for (const code of openCodes()) {
-    if (code.end > code.start) live.set(code.pathId, [...(live.get(code.pathId) ?? []), code])
-  }
-  p5.noFill()
-  p5.strokeWeight(strokeWeight * 2.5)
-  for (const path of paths) {
-    if (path.visible === false || path.points.length === 0) continue
-    for (const code of [...(path.codes ?? []), ...(live.get(path.pathId) ?? [])]) {
-      const def = defs[code.slot]
-      if (!def) continue
-      const color = p5.color(def.color)
-      color.setAlpha(CODE_ALPHA)
-      p5.stroke(color)
-      drawStretch(p5, path.points, code.start, code.end, toDisplay)
-    }
-  }
-}
-
-function drawStretch(
-  p5: p5,
-  points: readonly Point[],
-  start: number,
-  end: number,
-  toDisplay: (pt: { x: number; y: number }) => { x: number; y: number }
-) {
-  const first = Math.max(0, lastIndexAtOrBefore(points, start))
-  const last = lastIndexAtOrBefore(points, end)
-  if (last < first) return
-  if (last === first) {
-    const { x, y } = toDisplay(points[first])
-    p5.point(x, y)
-    return
-  }
-  p5.beginShape()
-  for (let i = first; i <= last; i++) {
-    const { x, y } = toDisplay(points[i])
-    p5.vertex(x, y)
-  }
-  p5.endShape()
-}
-
 const TRAIL_BANDS = 8
 
+/** Draw a path's recent trail in its code colors, fading toward its oldest point. A new
+ * stroke starts wherever the fade band or the color changes. */
 function drawTrail(
   p5: p5,
   path: PathData,
+  codeColors: readonly string[],
   sessionTime: number,
   seconds: number,
   toDisplay: (pt: { x: number; y: number }) => { x: number; y: number },
@@ -318,22 +269,26 @@ function drawTrail(
   const range = trailRange(path.points, sessionTime, seconds)
   if (!range || range.end === range.start) return
   const { points } = path
+  const runs = colorRuns(points, drawnCodes(path), path.color, codeColors)
   const tStart = sessionTime - seconds
   const band = (i: number) =>
     Math.min(TRAIL_BANDS - 1, Math.floor(((points[i].time - tStart) / seconds) * TRAIL_BANDS))
-  const color = p5.color(path.color)
 
   p5.noFill()
   p5.strokeWeight(strokeWeight * 2)
+  let r = 0
   let i = range.start
   while (i < range.end) {
+    // The run holding segment i -> i+1; runs share boundary points, so it ends after i.
+    while (runs[r].to <= i) r++
     const b = band(i + 1)
+    const color = p5.color(runs[r].color)
     color.setAlpha((255 * (b + 1)) / TRAIL_BANDS)
     p5.stroke(color)
     p5.beginShape()
     const first = toDisplay(points[i])
     p5.vertex(first.x, first.y)
-    while (i < range.end && band(i + 1) === b) {
+    while (i < range.end && i < runs[r].to && band(i + 1) === b) {
       i++
       const { x, y } = toDisplay(points[i])
       p5.vertex(x, y)

@@ -5,6 +5,7 @@ import {
   discardOpenCodes,
   heldCodes,
   openCodes,
+  drawnCodes,
   pressCode,
   releaseAllCodes,
   releaseCode,
@@ -97,6 +98,19 @@ describe('code recorder', () => {
     syncCodes(0)
     expect(codesOf(1)).toEqual([{ slot: 0, start: 1, end: 2 }])
     expect([...openCodes()]).toEqual([{ slot: 0, pathId: 2, start: 0, end: 0 }])
+  })
+
+  it('draws held codes as running past the path, unchanged while they are held', () => {
+    const saved = [{ slot: 1, start: 0, end: 0.5 }]
+    recording([{ ...pathWith(1, [0, 1, 2, 3]), codes: saved }, pathWith(2, [])], 1)
+    expect(drawnCodes({ pathId: 1, codes: saved })).toBe(saved)
+    pressCode(0)
+    syncCodes(1)
+    const drawn = drawnCodes({ pathId: 1, codes: saved })
+    syncCodes(2)
+    expect(drawnCodes({ pathId: 1, codes: saved })).toEqual(drawn)
+    expect(drawn).toEqual([...saved, { slot: 0, start: 1, end: Infinity }])
+    expect(drawnCodes({ pathId: 2 })).toEqual([])
   })
 
   it('releasing every key (window blur) closes everything', () => {

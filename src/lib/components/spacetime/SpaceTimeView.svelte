@@ -6,6 +6,8 @@
   import { drawingState, type PathData } from '$lib/stores/drawingState'
   import { drawingConfig } from '$lib/stores/drawingConfig'
   import { PathGeometryCache, type WebglP5 } from '$lib/spacetime/pathGeometryCache'
+  import { colorRuns } from '$lib/codes/colorRuns'
+  import { drawnCodes } from '$lib/stores/codeRecorder'
   import { isShortcutEvent } from '$lib/utils/keyboard'
   import { clamp } from '$lib/utils/math'
   import { prefersReducedMotion, pulseClock, pulseScale } from '$lib/utils/pulse'
@@ -156,14 +158,19 @@
       p.push()
       p.scale(fit.scale, fit.scale, zScale)
       p.noFill()
+      const codeColors = config.codeDefs.map((def) => def.color)
       for (const path of state.paths) {
         if (path.visible === false || path.points.length === 0) continue
         const isCurrent = path.pathId === state.currentPathId
-        p.stroke(path.color)
+        const codes = drawnCodes(path)
         p.strokeWeight(isCurrent ? 3.5 : 1.5)
-        geometryCache.draw(p, path, toScene)
+        geometryCache.draw(p, path, colorRuns(path.points, codes, path.color, codeColors), toScene)
         const head = headOf(path)
-        if (head) p.line(...toScene(path.points.at(-1)!), ...toScene(head))
+        if (!head) continue
+        // The live line up to now is colored by whatever codes cover it, held ones included.
+        const last = path.points.at(-1)!
+        p.stroke(colorRuns([last, head], codes, path.color, codeColors)[0].color)
+        p.line(...toScene(last), ...toScene(head))
       }
       p.pop()
 

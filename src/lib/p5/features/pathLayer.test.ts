@@ -26,6 +26,7 @@ const key: LayerKey = {
   imgH: 1200,
   strokeWeight: 5,
   continuous: true,
+  codeColors: ['#E69F00', '#56B4E9'],
 }
 
 const pts = (n: number, offset = 0) =>
@@ -33,7 +34,7 @@ const pts = (n: number, offset = 0) =>
 
 const path = (
   pathId: number,
-  points: readonly XY[] = pts(10),
+  points: LayerPathInput['points'] = pts(10),
   extra: Partial<LayerPathInput> = {}
 ): LayerPathInput => ({
   pathId,
@@ -159,9 +160,28 @@ describe('planLayer', () => {
     ['image size', { imgW: 800 }],
     ['stroke weight', { strokeWeight: 3 }],
     ['continuous mode', { continuous: false }],
+    ['code colors', { codeColors: ['#E69F00', '#000000'] }],
   ])('rebuilds when the %s changes', (_, patch) => {
     const paths = [path(1)]
     expect(planLayer(held(paths), { ...key, ...patch }, paths)).toEqual({ kind: 'rebuild' })
+  })
+
+  it("rebuilds when a path's codes change, comparing them by value", () => {
+    const codes = [{ slot: 0, start: 0.1, end: Infinity }]
+    const before = [path(1, pts(10), { codes })]
+    const same = [path(1, before[0].points, { codes: [{ ...codes[0] }] })]
+    expect(planLayer(held(before), key, same)).toEqual({ kind: 'none' })
+    const released = [path(1, before[0].points, { codes: [{ ...codes[0], end: 0.5 }] })]
+    expect(planLayer(held(before), key, released)).toEqual({ kind: 'rebuild' })
+    expect(planLayer(held(before), key, [path(1, before[0].points)])).toEqual({ kind: 'rebuild' })
+  })
+
+  it("appends a held code's color to points recorded under it", () => {
+    const codes = [{ slot: 0, start: 0.5, end: Infinity }]
+    const base = pts(10)
+    const before = [path(1, base, { codes })]
+    const after = [path(1, [...base, ...pts(3, 100)], { codes: [{ ...codes[0] }] })]
+    expect(planLayer(held(before), key, after)).toMatchObject({ kind: 'append', from: 10 })
   })
 
   it('appends the new tail when the top path grows', () => {
@@ -289,6 +309,7 @@ describe('isGeometryOnlyChange', () => {
     expect(isGeometryOnlyChange(key, { ...key, width: 1200, rotation: 90 })).toBe(false)
     expect(isGeometryOnlyChange(key, { ...key, width: 1200, strokeWeight: 2 })).toBe(false)
     expect(isGeometryOnlyChange(key, { ...key, width: 1200, continuous: false })).toBe(false)
+    expect(isGeometryOnlyChange(key, { ...key, width: 1200, codeColors: [] })).toBe(false)
     expect(isGeometryOnlyChange(key, { ...key, width: 1200, imgH: 10 })).toBe(false)
   })
 })
