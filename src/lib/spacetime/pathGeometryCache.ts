@@ -2,7 +2,7 @@ import type p5 from 'p5'
 import type { Point } from '$lib/p5/types/sketch'
 import type { PathData } from '$lib/stores/drawingState'
 import { chunkRanges, type Vec3 } from './geometry'
-import type { ColorRun } from '$lib/codes/codes'
+import type { ColorRun } from '$lib/codes/colorRuns'
 
 export type WebglP5 = p5 & {
   buildGeometry(callback: () => void): p5.Geometry

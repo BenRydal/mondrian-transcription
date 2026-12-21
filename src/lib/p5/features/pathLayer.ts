@@ -1,5 +1,6 @@
 import type { RotationAngle } from '../../stores/drawingConfig'
-import { colorRuns, type CodeInterval } from '../../codes/codes'
+import type { CodeInterval } from '../../codes/codes'
+import { colorRuns } from '../../codes/colorRuns'
 
 export type Rect = { x: number; y: number; w: number; h: number }
 export type XY = { x: number; y: number }
@@ -381,18 +382,13 @@ export class PathLayer {
     ctx.lineWidth = strokeWeight
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    if (points.length === 1) {
+    // A line through one point has no segment, so draw it as a filled dot.
+    if (continuous && points.length === 1) {
       const { x, y } = applyAffine(m, points[0])
       ctx.fillStyle = runs[0].color
       ctx.beginPath()
-      if (continuous) {
-        ctx.arc(x, y, strokeWeight / 2, 0, 2 * Math.PI)
-        ctx.fill()
-      } else {
-        ctx.strokeStyle = runs[0].color
-        traceDots(points, 0, 1, m, density, strokeWeight / 2, ctx)
-        ctx.stroke()
-      }
+      ctx.arc(x, y, strokeWeight / 2, 0, 2 * Math.PI)
+      ctx.fill()
       return
     }
     // A continuous line rejoins the last point already drawn.

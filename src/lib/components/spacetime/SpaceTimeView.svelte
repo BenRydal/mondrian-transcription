@@ -6,7 +6,7 @@
   import { drawingState, type PathData } from '$lib/stores/drawingState'
   import { drawingConfig } from '$lib/stores/drawingConfig'
   import { PathGeometryCache, type WebglP5 } from '$lib/spacetime/pathGeometryCache'
-  import { colorRuns } from '$lib/codes/codes'
+  import { colorRuns } from '$lib/codes/colorRuns'
   import { drawnCodes } from '$lib/stores/codeRecorder'
   import { isShortcutEvent } from '$lib/utils/keyboard'
   import { clamp } from '$lib/utils/math'
