@@ -273,7 +273,7 @@ export function createNewPath(color: string, startTime = 0) {
  * carries its path's id because the id is stored per point (see encodeChunk).
  */
 export function replacePathsWithImported(
-  imported: readonly { name: string; points: readonly TimedPoint[] }[]
+  imported: readonly { name: string; points: readonly TimedPoint[]; codes?: CodeInterval[] }[]
 ) {
   invalidateSpeculateClock()
   drawingState.update((state) => {
@@ -285,6 +285,7 @@ export function replacePathsWithImported(
         color: PATH_COLORS[index % PATH_COLORS.length],
         name: path.name.trim() || undefined,
         points: path.points.map((p) => freezePoint({ x: p.x, y: p.y, time: p.time, pathId })),
+        codes: path.codes,
       }
     })
     return {

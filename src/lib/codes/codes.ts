@@ -1,3 +1,5 @@
+import { toNumber } from '../utils/math'
+
 /** One code per number key, 1-9. */
 export const MAX_CODES = 9
 const DEFAULT_CODE_COUNT = 3
@@ -137,4 +139,86 @@ export function codeCsv(
         `${csvField(codeName(defs, c.slot))},${(c.start * scale).toFixed(TIME_DECIMALS)},${(c.end * scale).toFixed(TIME_DECIMALS)}`
     )
   return ['code,start,end', ...rows].join('\n')
+}
+
+/** A coded stretch as a code file has it: by name, since the file doesn't store slots. */
+export interface NamedCode {
+  name: string
+  start: number
+  end: number
+}
+
+const CODE_ROW = /^(?:\s*"((?:[^"]|"")*)"\s*|([^",]*)),([^,]*),([^,]*)$/
+
+export function isCodeCsv(text: string): boolean {
+  const header = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0]
+  const cells = header.split(',').map((cell) => cell.trim().toLowerCase())
+  return cells.length === 3 && cells[0] === 'code' && cells[1] === 'start' && cells[2] === 'end'
+}
+
+/** Read back what `codeCsv` writes, leaving out rows that aren't a usable stretch. */
+export function parseCodeCsv(text: string): NamedCode[] {
+  const codes: NamedCode[] = []
+  for (const line of text.split(/\r?\n/).slice(1)) {
+    const match = CODE_ROW.exec(line)
+    if (!match) continue
+    const name = (match[1]?.replace(/""/g, '"') ?? match[2]).trim()
+    const start = toNumber(match[3])
+    const end = toNumber(match[4])
+    if (name && start >= 0 && end > start && Number.isFinite(end)) codes.push({ name, start, end })
+  }
+  return codes
+}
+
+/**
+ * Give each imported code name a slot. A name already in use keeps its slot. The rest take
+ * codes nobody has renamed, then new slots, then codes the import doesn't use, which is safe
+ * because an import replaces every path. Names beyond MAX_CODES get no slot.
+ */
+export function placeCodeNames(current: readonly CodeDef[], names: ReadonlySet<string>) {
+  // "Code 5" belongs on key 5, so make sure that key exists before matching names.
+  const numbered = [...names].map((name) => Number(/^Code ([1-9])$/.exec(name)?.[1] ?? 0))
+  const defs = sanitizeCodeDefs(current, Math.max(0, ...numbered))
+
+  const slots = new Map<string, number>()
+  defs.forEach((_, slot) => {
+    const name = codeName(defs, slot)
+    if (names.has(name) && !slots.has(name)) slots.set(name, slot)
+  })
+
+  const taken = new Set(slots.values())
+  const unused = defs.map((_, slot) => slot).filter((slot) => !taken.has(slot))
+  const isRenamed = (slot: number) => codeName(defs, slot) !== defaultCodeDef(slot).name
+  const free = [
+    ...unused.filter((slot) => !isRenamed(slot)),
+    ...Array.from({ length: MAX_CODES - defs.length }, (_, i) => defs.length + i),
+    ...unused.filter(isRenamed),
+  ]
+
+  for (const name of names) {
+    if (slots.has(name)) continue
+    const slot = free.shift()
+    if (slot === undefined) break
+    defs[slot] = { ...(defs[slot] ?? defaultCodeDef(slot)), name }
+    slots.set(name, slot)
+  }
+  return { defs, slots }
+}
+
+/** Turn imported paths' named codes into slots, along with the definitions they need and how
+ * many distinct codes didn't fit. */
+export function resolveImportedCodes<T extends { codes?: readonly NamedCode[] }>(
+  paths: readonly T[],
+  current: readonly CodeDef[]
+) {
+  const names = new Set(paths.flatMap((path) => path.codes?.map((code) => code.name) ?? []))
+  const { defs, slots } = placeCodeNames(current, names)
+  const resolved = paths.map((path) => {
+    const codes = path.codes?.flatMap(({ name, start, end }): CodeInterval[] => {
+      const slot = slots.get(name)
+      return slot === undefined ? [] : [{ slot, start, end }]
+    })
+    return { ...path, codes: codes?.length ? codes : undefined }
+  })
+  return { paths: resolved, defs, leftOut: names.size - slots.size }
 }

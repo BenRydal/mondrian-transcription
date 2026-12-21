@@ -7,6 +7,9 @@ import {
   codesNeeded,
   DEFAULT_CODE_DEFS,
   MAX_CODES,
+  parseCodeCsv,
+  placeCodeNames,
+  resolveImportedCodes,
   sanitizeCodeDefs,
   sanitizeCodeIntervals,
 } from './codes'
@@ -114,5 +117,86 @@ describe('codeCsv', () => {
     expect(codeCsv([{ slot: 0, start: 1, end: 2 }], defs, 10).split('\n')[1]).toBe(
       'gesture,10.00,20.00'
     )
+  })
+})
+
+describe('parseCodeCsv', () => {
+  it('reads quoted names and leaves out unusable rows', () => {
+    const rows = [
+      '"a, ""b""",1.00,2.00',
+      'talk,3,4',
+      'talk,5,5',
+      ',1,2',
+      'talk,x,2',
+      'talk,-1,2',
+      'talk,1:30,2:15',
+      'talk,,5',
+      '',
+    ]
+    expect(parseCodeCsv(['code,start,end', ...rows].join('\r\n'))).toEqual([
+      { name: 'a, "b"', start: 1, end: 2 },
+      { name: 'talk', start: 3, end: 4 },
+    ])
+  })
+})
+
+describe('placeCodeNames', () => {
+  const place = (current: string[], names: string[]) => {
+    const { defs, slots } = placeCodeNames(
+      sanitizeCodeDefs(current.map((name) => ({ name }))),
+      new Set(names)
+    )
+    return { names: defs.map((d) => d.name), slots: Object.fromEntries(slots) }
+  }
+
+  it('matches names, then takes unrenamed codes, then adds', () => {
+    expect(place(['Code 1', 'talk', 'mine'], ['gesture', 'talk', 'point'])).toEqual({
+      names: ['gesture', 'talk', 'mine', 'point'],
+      slots: { talk: 1, gesture: 0, point: 3 },
+    })
+  })
+
+  it('keeps default names on their own keys', () => {
+    expect(place(['Code 1', 'Code 2', 'Code 3'], ['Code 5'])).toEqual({
+      names: ['Code 1', 'Code 2', 'Code 3', 'Code 4', 'Code 5'],
+      slots: { 'Code 5': 4 },
+    })
+  })
+
+  it('replaces codes the import does not use when full, and drops names past the limit', () => {
+    const current = Array.from({ length: 9 }, (_, i) => `mine ${i}`)
+    const full = place(current, ['mine 0', 'new'])
+    expect(full.names.slice(0, 3)).toEqual(['mine 0', 'new', 'mine 2'])
+    expect(full.names).toHaveLength(MAX_CODES)
+
+    const tooMany = placeCodeNames([], new Set(Array.from({ length: 11 }, (_, i) => `n${i}`)))
+    expect(tooMany.slots.size).toBe(MAX_CODES)
+    expect(tooMany.defs).toHaveLength(MAX_CODES)
+  })
+})
+
+describe('resolveImportedCodes', () => {
+  it('turns names into slots and leaves uncoded paths alone', () => {
+    const { paths, defs, leftOut } = resolveImportedCodes(
+      [{ name: 'Teacher', codes: [{ name: 'gesture', start: 1, end: 2 }] }, { name: 'Aide' }],
+      sanitizeCodeDefs([{ name: 'talk' }, { name: 'gesture' }])
+    )
+    expect(paths).toEqual([
+      { name: 'Teacher', codes: [{ slot: 1, start: 1, end: 2 }] },
+      { name: 'Aide', codes: undefined },
+    ])
+    expect(defs.map((d) => d.name)).toEqual(['talk', 'gesture'])
+    expect(leftOut).toBe(0)
+  })
+
+  it('counts codes past the limit, and a path left with none is uncoded', () => {
+    const codes = Array.from({ length: 9 }, (_, i) => ({ name: `n${i}`, start: i, end: i + 1 }))
+    const { paths, leftOut } = resolveImportedCodes(
+      [{ codes }, { codes: [{ name: 'extra', start: 0, end: 1 }] }],
+      []
+    )
+    expect(paths[0].codes).toHaveLength(MAX_CODES)
+    expect(paths[1].codes).toBeUndefined()
+    expect(leftOut).toBe(1)
   })
 })

@@ -127,11 +127,12 @@ You can also pick the files directly instead of a ZIP — any number of CSVs, pl
 What happens next:
 
 - **Your imported paths become a backdrop.** Recording starts a new, empty path on top of them, so you can trace another person without touching what you imported.
+- **Codes come back with their paths.** Each code file has to be named after its path, so if you rename `Teacher.csv`, rename `Teacher-codes.csv` to match. Codes are matched to your current ones by name, so their keys and colors may differ from the original session.
 - **Times are read for the mode you are in** — video seconds in Transcription mode, session seconds in Speculate mode.
 - **In Transcription mode you need the video back** before you can record. Mondrian shows a prompt asking for it.
 - **If the floor plan is the wrong one**, the paths land in the wrong place and Mondrian says so. Import again with the right image to replace both. Use import rather than the **Floor Plan** button, which deletes your paths in Speculate mode.
 
-Writing your own CSVs works too. The header is optional, `x`, `y` and `time` can be in any order, extra columns are ignored, and bad rows are skipped. Keep values unquoted, as commas inside quotes are not understood. Round-tripping is slightly lossy, since export rounds coordinates and puts times on an even grid.
+Writing your own CSVs works too. The header is optional, `x`, `y` and `time` can be in any order, extra columns are ignored, and bad rows are skipped. Keep values unquoted, as commas inside quotes are not understood. Round-tripping is slightly lossy, since export rounds coordinates and puts times on an even grid. To move a session exactly as it is, use **Export history** instead.
 
 ---
 

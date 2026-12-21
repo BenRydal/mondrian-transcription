@@ -27,7 +27,7 @@
     type PathData,
   } from '$lib/stores/drawingState'
   import { drawingConfig } from '$lib/stores/drawingConfig'
-  import { codesNeeded, sanitizeCodeDefs } from '$lib/codes/codes'
+  import { codesNeeded, MAX_CODES, resolveImportedCodes, sanitizeCodeDefs } from '$lib/codes/codes'
   import { discardOpenCodes } from '$lib/stores/codeRecorder'
   import { invalidateSpeculateClock } from '$lib/timing/sessionClocks'
   import { hasRecordedData } from '$lib/stores/sessionRecovery'
@@ -668,7 +668,9 @@
     // Awaited, not fire-and-forget: the paths are replaced after this point, so the
     // checkpoint has to capture them first.
     await pin('Before import')
-    replacePathsWithImported(data.paths)
+    const { paths, defs, leftOut } = resolveImportedCodes(data.paths, get(drawingConfig).codeDefs)
+    drawingConfig.update((c) => ({ ...c, codeDefs: defs }))
+    replacePathsWithImported(paths)
 
     if (plan) {
       // Only when the plan itself is replaced: imported coordinates are in unrotated
@@ -691,8 +693,17 @@
     const notes = [
       `Imported ${count} ${count === 1 ? 'path' : 'paths'} ` +
         `(${formatPoints(data.pointCount)} points)${plan ? ' and a floor plan' : ''}.`,
-      'Started a new path.',
     ]
+    const coded = paths.filter((path) => path.codes).length
+    if (coded) notes.push(`${coded} ${coded === 1 ? 'path has' : 'paths have'} codes.`)
+    notes.push('Started a new path.')
+    if (data.unmatchedCodes.length) {
+      notes.push(
+        `No matching path for ${data.unmatchedCodes.join(', ')}, so those codes were not imported. ` +
+          `Name a code file after its path, like ${data.paths[0].name}-codes.csv.`
+      )
+    }
+    if (leftOut) notes.push(`Codes left out: ${leftOut}, as a session holds up to ${MAX_CODES}.`)
     if (unread) notes.push(`${unread} file${unread === 1 ? '' : 's'} could not be read.`)
     if (fallsOutsidePlan(data, plan)) {
       notes.push('Some points fall outside the floor plan, so it may not be the right one.')
