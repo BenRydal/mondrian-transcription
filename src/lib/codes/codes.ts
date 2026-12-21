@@ -83,10 +83,6 @@ export function clipCodes(
  * pure RGB path colors and the mid-grey axes. */
 export const MIXED_CODE_COLOR = '#333333'
 
-/** How much wider than its path a coded stretch is drawn, in pixels, so the path's
- * anti-aliased edge doesn't fringe the code color. */
-export const CODE_OVERDRAW = 1
-
 /** A stretch of a path under the same codes: `slot` when one code covers it, null when
  * several do. `from` and `to` are inclusive point indexes. */
 export interface CodeSpan {
@@ -95,8 +91,9 @@ export interface CodeSpan {
   to: number
 }
 
-export function codeSpanColor(defs: readonly CodeDef[], slot: number | null): string | undefined {
-  return slot === null ? MIXED_CODE_COLOR : defs[slot]?.color
+/** `colors` holds each slot's color, as in the code definitions. */
+function codeSpanColor(colors: readonly string[], slot: number | null): string | undefined {
+  return slot === null ? MIXED_CODE_COLOR : colors[slot]
 }
 
 /** Split a path into the stretches each code, or each overlap of codes, covers, in time
@@ -132,6 +129,46 @@ export function codeSpans(
     current = slot === undefined ? null : { slot, start: time }
   }
   return spans
+}
+
+/** A stretch of a path drawn in one color; neighbouring runs share their boundary point,
+ * so together they cover every segment of the path. */
+export interface ColorRun {
+  color: string
+  from: number
+  to: number
+}
+
+/** The whole path as color runs: the path's color where uncoded, its code's color, or the
+ * mixed color where codes overlap. Codes too short to cover a segment are dropped. */
+export function colorRuns(
+  points: readonly { time: number }[],
+  codes: readonly CodeInterval[],
+  pathColor: string,
+  colors: readonly string[]
+): ColorRun[] {
+  const count = points.length
+  const spans = codeSpans(points, codes)
+  if (count === 0) return []
+  if (count === 1) {
+    const color = spans.length > 0 ? codeSpanColor(colors, spans[0].slot) : undefined
+    return [{ color: color ?? pathColor, from: 0, to: 0 }]
+  }
+  const runs: ColorRun[] = []
+  const add = (color: string, from: number, to: number) => {
+    if (to <= from) return
+    const last = runs.at(-1)
+    if (last && last.color === color && last.to === from) last.to = to
+    else runs.push({ color, from, to })
+  }
+  let at = 0
+  for (const { slot, from, to } of spans) {
+    add(pathColor, at, from)
+    add(codeSpanColor(colors, slot) ?? pathColor, from, to)
+    at = Math.max(at, to)
+  }
+  add(pathColor, at, count - 1)
+  return runs
 }
 
 const TIME_DECIMALS = 2

@@ -4,7 +4,7 @@ import {
   codeCsv,
   codeSpans,
   MIXED_CODE_COLOR,
-  codeSpanColor,
+  colorRuns,
   codeSlotForKey,
   DEFAULT_CODE_DEFS,
   sanitizeCodeDefs,
@@ -138,9 +138,49 @@ describe('codeSpans', () => {
   })
 })
 
-describe('codeSpanColor', () => {
-  it("uses the code's color, or the mixed color for overlaps", () => {
-    expect(codeSpanColor(DEFAULT_CODE_DEFS, 1)).toBe(DEFAULT_CODE_DEFS[1].color)
-    expect(codeSpanColor(DEFAULT_CODE_DEFS, null)).toBe(MIXED_CODE_COLOR)
+describe('colorRuns', () => {
+  const colors = ['#aaa', '#bbb']
+  const points = Array.from({ length: 10 }, (_, time) => ({ time }))
+
+  it('is one run in the path color with no codes', () => {
+    expect(colorRuns(points.slice(0, 5), [], '#f00', colors)).toEqual([
+      { color: '#f00', from: 0, to: 4 },
+    ])
+  })
+
+  it('covers every segment, sharing boundary points between runs', () => {
+    const codes = [
+      { slot: 0, start: 2, end: 5 },
+      { slot: 1, start: 4, end: 5 },
+      { slot: 1, start: 7, end: 8 },
+    ]
+    expect(colorRuns(points, codes, '#f00', colors)).toEqual([
+      { color: '#f00', from: 0, to: 2 },
+      { color: '#aaa', from: 2, to: 4 },
+      { color: MIXED_CODE_COLOR, from: 4, to: 5 },
+      { color: '#f00', from: 5, to: 7 },
+      { color: '#bbb', from: 7, to: 8 },
+      { color: '#f00', from: 8, to: 9 },
+    ])
+  })
+
+  it('runs a held code (open-ended) to the end of the path', () => {
+    expect(colorRuns(points, [{ slot: 1, start: 6, end: Infinity }], '#f00', colors)).toEqual([
+      { color: '#f00', from: 0, to: 6 },
+      { color: '#bbb', from: 6, to: 9 },
+    ])
+  })
+
+  it('drops codes too short to cover a segment and merges what is left', () => {
+    expect(
+      colorRuns(points.slice(0, 5), [{ slot: 0, start: 2, end: 2.5 }], '#f00', colors)
+    ).toEqual([{ color: '#f00', from: 0, to: 4 }])
+  })
+
+  it('colors a single-point path by its code', () => {
+    expect(colorRuns([{ time: 0 }], [{ slot: 1, start: 0, end: 1 }], '#f00', colors)).toEqual([
+      { color: '#bbb', from: 0, to: 0 },
+    ])
+    expect(colorRuns([], [], '#f00', colors)).toEqual([])
   })
 })

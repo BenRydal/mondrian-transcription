@@ -2,6 +2,7 @@ import type p5 from 'p5'
 import type { Point } from '$lib/p5/types/sketch'
 import type { PathData } from '$lib/stores/drawingState'
 import { chunkRanges, type Vec3 } from './geometry'
+import type { ColorRun } from '$lib/codes/codes'
 
 export type WebglP5 = p5 & {
   buildGeometry(callback: () => void): p5.Geometry
@@ -13,12 +14,16 @@ const GEOMETRY_CHUNK_SIZE = 256
 
 type Chunk = { first: Point; last: Point; geometry: p5.Geometry }
 
+/** Built line geometry for each path, in chunks keyed by their point range. Chunks carry no
+ * color (p5 drops per-vertex stroke colors when building), so each color run is chunked on
+ * its own and drawn in its color; recoloring needs no rebuild. */
 export class PathGeometryCache {
-  private chunks = new Map<number, Chunk[]>()
+  private chunks = new Map<number, Map<string, Chunk>>()
   private key = ''
 
   freeAll(p: WebglP5) {
-    for (const chunks of this.chunks.values()) for (const c of chunks) p.freeGeometry(c.geometry)
+    for (const chunks of this.chunks.values())
+      for (const c of chunks.values()) p.freeGeometry(c.geometry)
     this.chunks.clear()
   }
 
@@ -31,44 +36,52 @@ export class PathGeometryCache {
   retainPaths(p: WebglP5, pathIds: ReadonlySet<number>) {
     for (const [id, chunks] of this.chunks) {
       if (pathIds.has(id)) continue
-      for (const c of chunks) p.freeGeometry(c.geometry)
+      for (const c of chunks.values()) p.freeGeometry(c.geometry)
       this.chunks.delete(id)
     }
   }
 
-  draw(p: WebglP5, path: PathData, toScene: (pt: Point) => Vec3) {
+  draw(p: WebglP5, path: PathData, runs: readonly ColorRun[], toScene: (pt: Point) => Vec3) {
     const { points } = path
-    const ranges = chunkRanges(points.length, GEOMETRY_CHUNK_SIZE)
-    const cached = this.chunks.get(path.pathId) ?? []
-    const kept: Chunk[] = []
-    for (const [i, [start, end]] of ranges.entries()) {
-      if (end - start < 2) {
-        p.point(...toScene(points[start]))
+    const cached = this.chunks.get(path.pathId) ?? new Map<string, Chunk>()
+    const kept = new Map<string, Chunk>()
+    for (const run of runs) {
+      p.stroke(run.color)
+      if (run.to === run.from) {
+        p.point(...toScene(points[run.from]))
         continue
       }
-      if (end - start <= GEOMETRY_CHUNK_SIZE) {
-        drawVertices(p, points, start, end, toScene)
-        continue
-      }
-      let chunk = cached[i]
-      if (!chunk || chunk.first !== points[start] || chunk.last !== points[end - 1]) {
-        if (chunk) p.freeGeometry(chunk.geometry)
-        const geometry = p.buildGeometry(() => {
-          p.noFill()
-          p.stroke(0)
+      for (const [s, e] of chunkRanges(run.to - run.from + 1, GEOMETRY_CHUNK_SIZE)) {
+        const [start, end] = [run.from + s, run.from + e]
+        // Only the path's growing tail is drawn directly; everything else is settled.
+        if (end === points.length && end - start <= GEOMETRY_CHUNK_SIZE) {
           drawVertices(p, points, start, end, toScene)
-        })
-        chunk = { first: points[start], last: points[end - 1], geometry }
+          continue
+        }
+        const key = `${start}:${end}`
+        let chunk = cached.get(key)
+        if (!chunk || chunk.first !== points[start] || chunk.last !== points[end - 1]) {
+          if (chunk) {
+            p.freeGeometry(chunk.geometry)
+            cached.delete(key)
+          }
+          const geometry = p.buildGeometry(() => {
+            p.noFill()
+            p.stroke(0)
+            drawVertices(p, points, start, end, toScene)
+          })
+          chunk = { first: points[start], last: points[end - 1], geometry }
+        }
+        kept.set(key, chunk)
+        p.model(chunk.geometry)
       }
-      kept.push(chunk)
-      p.model(chunk.geometry)
     }
-    for (const stale of cached.slice(kept.length)) p.freeGeometry(stale.geometry)
+    for (const [key, chunk] of cached) if (kept.get(key) !== chunk) p.freeGeometry(chunk.geometry)
     this.chunks.set(path.pathId, kept)
   }
 }
 
-export function drawVertices(
+function drawVertices(
   p: p5,
   points: readonly Point[],
   start: number,

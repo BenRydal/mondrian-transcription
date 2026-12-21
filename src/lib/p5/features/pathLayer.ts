@@ -1,9 +1,10 @@
 import type { RotationAngle } from '../../stores/drawingConfig'
+import { colorRuns, type CodeInterval } from '../../codes/codes'
 
 export type Rect = { x: number; y: number; w: number; h: number }
 export type XY = { x: number; y: number }
 
-export type Affine = { a: number; b: number; c: number; d: number; e: number; f: number }
+type Affine = { a: number; b: number; c: number; d: number; e: number; f: number }
 
 export function imageToDisplay(
   imgW: number,
@@ -104,19 +105,24 @@ export interface LayerKey {
   imgH: number
   strokeWeight: number
   continuous: boolean
+  /** Each code slot's color; saved codes are drawn into the layer. */
+  codeColors: readonly string[]
 }
 
 export interface LayerPathInput {
   pathId: number
   color: string
   visible?: boolean
-  points: readonly XY[]
+  points: readonly (XY & { time: number })[]
+  /** The codes the path is drawn with, compared by value. */
+  codes?: readonly CodeInterval[]
 }
 
 interface LayerPathState {
   pathId: number
   color: string
   visible: boolean
+  codes: readonly CodeInterval[] | undefined
   count: number
   first: XY | undefined
   last: XY | undefined
@@ -150,9 +156,20 @@ function sameKey(a: LayerKey, b: LayerKey): boolean {
     a.imgW === b.imgW &&
     a.imgH === b.imgH &&
     a.strokeWeight === b.strokeWeight &&
-    a.continuous === b.continuous
+    a.continuous === b.continuous &&
+    sameColors(a.codeColors, b.codeColors)
   )
 }
+
+const NO_CODES: readonly CodeInterval[] = []
+
+const sameCodes = (a = NO_CODES, b = NO_CODES) =>
+  a === b ||
+  (a.length === b.length &&
+    a.every((c, i) => c.slot === b[i].slot && c.start === b[i].start && c.end === b[i].end))
+
+const sameColors = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((color, i) => color === b[i])
 
 export function isGeometryOnlyChange(a: LayerKey, b: LayerKey): boolean {
   return (
@@ -161,7 +178,8 @@ export function isGeometryOnlyChange(a: LayerKey, b: LayerKey): boolean {
     a.imgW === b.imgW &&
     a.imgH === b.imgH &&
     a.strokeWeight === b.strokeWeight &&
-    a.continuous === b.continuous
+    a.continuous === b.continuous &&
+    sameColors(a.codeColors, b.codeColors)
   )
 }
 
@@ -178,6 +196,7 @@ export function layerState(
         pathId: p.pathId,
         color: p.color,
         visible: isVisible(p),
+        codes: p.codes,
         count,
         first: p.points[0],
         last: count > 0 ? p.points[count - 1] : undefined,
@@ -205,7 +224,12 @@ export function planLayer(
   for (let i = 0; i < held.length; i++) {
     const was = held[i]
     const p = paths[i]
-    if (p.pathId !== was.pathId || p.color !== was.color || isVisible(p) !== was.visible) {
+    if (
+      p.pathId !== was.pathId ||
+      p.color !== was.color ||
+      isVisible(p) !== was.visible ||
+      !sameCodes(p.codes, was.codes)
+    ) {
       return { kind: 'rebuild' }
     }
     if (!was.visible) continue
@@ -342,30 +366,45 @@ export class PathLayer {
     this.state = layerState(frame.key, frame.paths)
   }
 
+  /** Stroke a path from point `from` on, coded stretches in their codes' colors. Points
+   * appended under a held code come out in its color, as it runs past the path's end. */
   private strokeRange(
     ctx: CanvasRenderingContext2D,
     frame: LayerFrame,
     index: number,
     from: number
   ) {
-    const { points, color } = frame.paths[index]
-    const { strokeWeight, continuous, density } = frame.key
+    const { points, color, codes } = frame.paths[index]
+    const { strokeWeight, continuous, density, codeColors } = frame.key
     const m = frame.transform
+    const runs = colorRuns(points, codes ?? [], color, codeColors)
     ctx.lineWidth = strokeWeight
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    ctx.strokeStyle = color
-    ctx.beginPath()
-    if (!continuous) {
-      traceDots(points, from, points.length, m, density, strokeWeight / 2, ctx)
-      ctx.stroke()
-    } else if (points.length === 1) {
+    if (points.length === 1) {
       const { x, y } = applyAffine(m, points[0])
-      ctx.fillStyle = color
-      ctx.arc(x, y, strokeWeight / 2, 0, 2 * Math.PI)
-      ctx.fill()
-    } else {
-      traceDecimated(points, Math.max(0, from - 1), points.length, m, density, ctx)
+      ctx.fillStyle = runs[0].color
+      ctx.beginPath()
+      if (continuous) {
+        ctx.arc(x, y, strokeWeight / 2, 0, 2 * Math.PI)
+        ctx.fill()
+      } else {
+        ctx.strokeStyle = runs[0].color
+        traceDots(points, 0, 1, m, density, strokeWeight / 2, ctx)
+        ctx.stroke()
+      }
+      return
+    }
+    // A continuous line rejoins the last point already drawn.
+    const start = continuous ? Math.max(0, from - 1) : from
+    for (const run of runs) {
+      const a = Math.max(run.from, start)
+      // A single shared point has no segment to draw in a line, but is a dot of its own.
+      if (run.to < a || (continuous && run.to === a)) continue
+      ctx.strokeStyle = run.color
+      ctx.beginPath()
+      if (continuous) traceDecimated(points, a, run.to + 1, m, density, ctx)
+      else traceDots(points, a, run.to + 1, m, density, strokeWeight / 2, ctx)
       ctx.stroke()
     }
   }

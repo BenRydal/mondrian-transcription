@@ -22,17 +22,9 @@ import {
 import { mediaClock, speculateClock } from '../../timing/sessionClocks'
 import { lastIndexAtOrBefore, trailRange } from '../../timing/timeWindow'
 import { viewPrefs } from '../../stores/viewPrefs'
-import {
-  applyAffine,
-  imageToDisplay,
-  traceDecimated,
-  traceDots,
-  type Affine,
-  type PathLayer,
-} from './pathLayer'
+import { applyAffine, imageToDisplay, type PathLayer } from './pathLayer'
 import { pulseClock, pulseScale } from '../../utils/pulse'
-import { openCodesByPath, syncCodes } from '../../stores/codeRecorder'
-import { CODE_OVERDRAW, codeSpanColor, codeSpans, type CodeDef } from '../../codes/codes'
+import { drawnCodes, syncCodes } from '../../stores/codeRecorder'
 
 type CanvasPos = { x: number; y: number }
 
@@ -209,9 +201,10 @@ export function drawPaths(p5: p5, layer: PathLayer) {
       imgH,
       strokeWeight: config.strokeWeight,
       continuous: config.isContinuousMode,
+      codeColors: config.codeDefs.map((def) => def.color),
     },
     transform: m,
-    paths: state.paths,
+    paths: state.paths.map((path) => ({ ...path, codes: drawnCodes(path) })),
     recording: state.shouldTrackMouse,
   })
 
@@ -228,9 +221,6 @@ export function drawPaths(p5: p5, layer: PathLayer) {
       drawTrail(p5, path, sessionTime, trailSeconds, toDisplay, config.strokeWeight)
     }
   }
-
-  // After the trails, so a coded stretch keeps its code color under a passing trail.
-  drawCodes(ctx, state.paths, config.codeDefs, m, p5.pixelDensity(), config)
 
   const pulse = pulseScale(pulseClock(state.isDrawing))
   state.paths.forEach((path) => {
@@ -259,46 +249,6 @@ export function speculateNow(): number {
 
 function findSyncedEndpoint(path: PathData, sessionTime: number): Point | null {
   return path.points[lastIndexAtOrBefore(path.points, sessionTime)] ?? null
-}
-
-/** Redraw each coded stretch of a path, including ones still held, in its code's color,
- * or the mixed color where codes overlap, tracing it exactly as the path layer does. */
-function drawCodes(
-  ctx: CanvasRenderingContext2D,
-  paths: readonly PathData[],
-  defs: readonly CodeDef[],
-  m: Affine,
-  density: number,
-  { strokeWeight, isContinuousMode }: { strokeWeight: number; isContinuousMode: boolean }
-) {
-  const live = openCodesByPath()
-  ctx.save()
-  ctx.lineWidth = strokeWeight + CODE_OVERDRAW
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  for (const path of paths) {
-    if (path.visible === false || path.points.length === 0) continue
-    const codes = [...(path.codes ?? []), ...(live.get(path.pathId) ?? [])]
-    for (const { slot, from, to } of codeSpans(path.points, codes)) {
-      const color = codeSpanColor(defs, slot)
-      if (!color) continue
-      ctx.strokeStyle = color
-      ctx.fillStyle = color
-      ctx.beginPath()
-      if (!isContinuousMode) {
-        traceDots(path.points, from, to + 1, m, density, strokeWeight / 2, ctx)
-        ctx.stroke()
-      } else if (to === from) {
-        const { x, y } = applyAffine(m, path.points[from])
-        ctx.arc(x, y, ctx.lineWidth / 2, 0, 2 * Math.PI)
-        ctx.fill()
-      } else {
-        traceDecimated(path.points, from, to + 1, m, density, ctx)
-        ctx.stroke()
-      }
-    }
-  }
-  ctx.restore()
 }
 
 const TRAIL_BANDS = 8

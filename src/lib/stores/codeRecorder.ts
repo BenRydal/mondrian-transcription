@@ -1,6 +1,6 @@
 import { get, writable } from 'svelte/store'
 import type { CodeInterval } from '../codes/codes'
-import { addCodeToPath, drawingState } from './drawingState'
+import { addCodeToPath, drawingState, type PathData } from './drawingState'
 
 export interface OpenCode extends CodeInterval {
   pathId: number
@@ -28,19 +28,21 @@ export function releaseAllCodes() {
   heldCodes.update((held) => (held.size === 0 ? held : new Set()))
 }
 
-/** Intervals still being held, including ones that haven't grown yet (for tests and
- * debugging; drawing uses openCodesByPath). */
+/** Intervals still being held, as recorded so far. */
 export function openCodes(): Iterable<OpenCode> {
   return open.values()
 }
 
-/** Intervals still being held, by path, for drawing them live before they are committed. */
-export function openCodesByPath(): Map<number, CodeInterval[]> {
-  const byPath = new Map<number, CodeInterval[]>()
-  for (const { pathId, slot, start, end } of open.values()) {
-    if (end > start) byPath.set(pathId, [...(byPath.get(pathId) ?? []), { slot, start, end }])
-  }
-  return byPath
+/**
+ * A path's codes as drawn: its saved codes, plus any still held, which run on past the end
+ * of the path because they cover everything recorded until they are released. A held code
+ * then only changes what is drawn when it is pressed or released, not every frame.
+ */
+export function drawnCodes(path: Pick<PathData, 'pathId' | 'codes'>): readonly CodeInterval[] {
+  const saved = path.codes ?? []
+  const held = [...open.values()].filter((code) => code.pathId === path.pathId)
+  if (held.length === 0) return saved
+  return [...saved, ...held.map(({ slot, start }) => ({ slot, start, end: Infinity }))]
 }
 
 /**
