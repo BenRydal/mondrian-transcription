@@ -3,7 +3,7 @@
   import { get } from 'svelte/store'
   import { P5Canvas, type SketchFn } from 'svelte-p5'
   import { createRedrawRequester, setLooping } from '$lib/p5/loop'
-  import { drawingState, type PathData } from '$lib/stores/drawingState'
+  import { drawingState, markerStaysAtEnd, type PathData } from '$lib/stores/drawingState'
   import { drawingConfig } from '$lib/stores/drawingConfig'
   import { PathGeometryCache, type WebglP5 } from '$lib/spacetime/pathGeometryCache'
   import { colorRuns } from '$lib/codes/colorRuns'
@@ -184,7 +184,8 @@
       for (const path of state.paths) {
         if (path.visible === false) continue
         const isCurrent = path.pathId === state.currentPathId
-        const at = markerPoint(path.points, now, isCurrent, state.shouldTrackMouse)
+        const atEnd = isCurrent && markerStaysAtEnd(state)
+        const at = markerPoint(path.points, now, atEnd, state.shouldTrackMouse)
         if (!at) continue
         const [x, y, t] = toScene(at)
         const [sx, sy, sz] = [x * fit.scale, y * fit.scale, t * zScale]

@@ -9,6 +9,7 @@ import {
   drawingState,
   handleForwardSpeculateMode,
   replacePathsWithImported,
+  markerStaysAtEnd,
   waitingPoint,
 } from '../../stores/drawingState'
 import { discardOpenCodes, pressCode, releaseAllCodes } from '../../stores/codeRecorder'
@@ -314,6 +315,15 @@ describe('recording from before the end of the path', () => {
     expect(others).toEqual([])
     expect(code.start).toBeGreaterThan(original.points.at(-1)!.time)
     expect(code.start).toBeCloseTo(14.1, 1)
+  })
+
+  it('has the marker follow the video until new points are added', () => {
+    const { playTo, release } = resumeFrom(12)
+    expect(markerStaysAtEnd(get(drawingState))).toBe(false)
+    playTo(14.1)
+    expect(markerStaysAtEnd(get(drawingState))).toBe(true)
+    release(900)
+    expect(markerStaysAtEnd(get(drawingState))).toBe(false)
   })
 
   it('starts a new line where the pointer is held once the video catches up', () => {

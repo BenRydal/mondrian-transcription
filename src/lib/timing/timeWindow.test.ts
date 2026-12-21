@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lastIndexAtOrBefore, trailRange } from './timeWindow'
+import { lastIndexAtOrBefore, pointAtTime, trailRange } from './timeWindow'
 
 const pts = [0, 0.5, 1, 1.5, 2, 3, 5].map((time) => ({ time }))
 
@@ -21,6 +21,22 @@ describe('lastIndexAtOrBefore', () => {
       const linear = long.findLastIndex((p) => p.time <= t)
       expect(lastIndexAtOrBefore(long, t)).toBe(linear)
     }
+  })
+})
+
+describe('pointAtTime', () => {
+  const points = [{ time: 2 }, { time: 4 }, { time: 6 }]
+
+  it('gives the latest point so far, and nothing before the path starts', () => {
+    expect(pointAtTime(points, 1)).toBeNull()
+    expect(pointAtTime(points, 5)).toBe(points[1])
+    expect(pointAtTime(points, 9)).toBe(points[2])
+    expect(pointAtTime([], 1)).toBeNull()
+  })
+
+  it('counts a video paused just short of the last point as at the end', () => {
+    expect(pointAtTime(points, 5.98)).toBe(points[2])
+    expect(pointAtTime(points, 5.9)).toBe(points[1])
   })
 })
 

@@ -7,12 +7,11 @@ import {
   addPointsToCurrentPath,
   appendFinalPoint,
   appendHoldPoints,
-  findCurrentPath,
+  markerStaysAtEnd,
   syncClockToCurrentPath,
   toggleDrawing,
   toggleDrawingNoVideo,
   waitingPoint,
-  type PathData,
 } from '../../stores/drawingState'
 import { drawingConfig, getSplitPositionForMode } from '../../stores/drawingConfig'
 import {
@@ -21,7 +20,7 @@ import {
   getFittedImageDisplayRect,
 } from '../../utils/drawingUtils'
 import { mediaClock, speculateClock } from '../../timing/sessionClocks'
-import { lastIndexAtOrBefore, trailRange } from '../../timing/timeWindow'
+import { pointAtTime, trailRange } from '../../timing/timeWindow'
 import { viewPrefs } from '../../stores/viewPrefs'
 import { applyAffine, imageToDisplay, type PathLayer } from './pathLayer'
 import { pulseClock, pulseScale } from '../../utils/pulse'
@@ -216,7 +215,6 @@ export function drawPaths(p5: p5, layer: PathLayer) {
   p5.push()
 
   // Draw pulsing endpoints
-  const currentEndpoint = findCurrentPath(state)?.points.at(-1) ?? null
   const sessionTime = getSessionTime(config.isTranscriptionMode, state.videoTime)
 
   const { trailSeconds } = get(viewPrefs)
@@ -232,8 +230,8 @@ export function drawPaths(p5: p5, layer: PathLayer) {
   state.paths.forEach((path) => {
     if (path.visible === false || path.points.length === 0) return
 
-    const endpoint =
-      path.pathId === state.currentPathId ? currentEndpoint : findSyncedEndpoint(path, sessionTime)
+    const atEnd = path.pathId === state.currentPathId && markerStaysAtEnd(state)
+    const endpoint = atEnd ? path.points.at(-1) : pointAtTime(path.points, sessionTime)
     if (!endpoint) return
 
     const { x, y } = toDisplay(endpoint)
@@ -251,10 +249,6 @@ export function speculateNow(): number {
   const now = performance.now()
   syncClockToCurrentPath(get(drawingState), now)
   return speculateClock.timeAt(now)
-}
-
-function findSyncedEndpoint(path: PathData, sessionTime: number): Point | null {
-  return path.points[lastIndexAtOrBefore(path.points, sessionTime)] ?? null
 }
 
 const TRAIL_BANDS = 8

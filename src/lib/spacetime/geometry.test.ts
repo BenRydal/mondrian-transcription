@@ -315,14 +315,14 @@ describe('markerPoint', () => {
     { x: 3, y: 3, time: 6 },
   ]
 
-  it('puts other paths at their last point at or before now, and hides unstarted ones', () => {
+  it('puts paths that follow the video at their last point at or before now, and hides unstarted ones', () => {
     expect(markerPoint(points, 5, false, true)).toBe(points[1])
     expect(markerPoint(points, 9, false, false)).toBe(points[2])
     expect(markerPoint(points, 1, false, false)).toBeNull()
     expect(markerPoint([], 1, false, false)).toBeNull()
   })
 
-  it('puts the current path at its end, or its live head while recording', () => {
+  it('puts a path being recorded at its end, or its live head while recording', () => {
     expect(markerPoint(points, 1, true, false)).toBe(points[2])
     expect(markerPoint(points, 7, true, true)).toEqual({ x: 3, y: 3, time: 7 })
     expect(markerPoint([], 7, true, true)).toBeNull()

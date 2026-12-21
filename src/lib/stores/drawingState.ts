@@ -77,6 +77,13 @@ let startsNewLine = false
  * Holds the pointer's latest position, and the time the wait began. */
 export const waitingPoint = writable<Point | null>(null)
 
+/** Whether the current path's marker belongs at its end: while new points are being added, and
+ * in Speculate mode, which can't be scrubbed. Otherwise it follows the video. */
+export function markerStaysAtEnd(state: Pick<DrawingState, 'shouldTrackMouse'>) {
+  if (!get(drawingConfig).isTranscriptionMode) return true
+  return state.shouldTrackMouse && get(waitingPoint) === null
+}
+
 export const STOPPED_TRACKING = {
   shouldTrackMouse: false,
   isDrawing: false,
