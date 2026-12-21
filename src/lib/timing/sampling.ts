@@ -6,7 +6,7 @@ export interface TimedPoint {
   time: number
 }
 
-const MIN_POINT_INTERVAL = 0.01
+export const MIN_POINT_INTERVAL = 0.01
 const HOLD_GAP = 0.1
 const HOLD_INTERVAL = 0.1
 

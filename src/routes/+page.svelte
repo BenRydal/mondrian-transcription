@@ -5,6 +5,7 @@
   import RecoveryModal from '$lib/components/RecoveryModal.svelte'
   import DataPanel from '$lib/components/panels/DataPanel.svelte'
   import PathsPanel from '$lib/components/panels/PathsPanel.svelte'
+  import CodesPanel from '$lib/components/panels/CodesPanel.svelte'
   import SettingsPanel from '$lib/components/panels/SettingsPanel.svelte'
   import HelpPanel from '$lib/components/panels/HelpPanel.svelte'
   import HistoryPanel from '$lib/components/panels/HistoryPanel.svelte'
@@ -26,6 +27,9 @@
     type PathData,
   } from '$lib/stores/drawingState'
   import { drawingConfig } from '$lib/stores/drawingConfig'
+  import { codesNeeded, MAX_CODES, resolveImportedCodes, sanitizeCodeDefs } from '$lib/codes/codes'
+  import { sanitizeLineStyle } from '$lib/lines/lineBreaks'
+  import { discardOpenCodes } from '$lib/stores/codeRecorder'
   import { invalidateSpeculateClock } from '$lib/timing/sessionClocks'
   import { hasRecordedData } from '$lib/stores/sessionRecovery'
   import { formatBytes, formatPoints } from '$lib/utils/format'
@@ -62,14 +66,16 @@
   import IconInfo from '~icons/material-symbols/info-outline'
   import IconData from '~icons/material-symbols/folder-open-outline'
   import IconPaths from '~icons/material-symbols/route'
+  import IconCodes from '~icons/material-symbols/label-outline'
   import IconHistory from '~icons/material-symbols/history'
   import IconSettings from '~icons/material-symbols/settings-outline'
   import IconHelp from '~icons/material-symbols/help-outline'
 
-  type PanelId = 'data' | 'paths' | 'history' | 'settings' | 'help'
+  type PanelId = 'data' | 'paths' | 'codes' | 'history' | 'settings' | 'help'
   const PANEL_LABELS: Record<PanelId, string> = {
     data: 'Data',
     paths: 'Paths',
+    codes: 'Codes',
     history: 'History',
     settings: 'Settings',
     help: 'Help',
@@ -98,6 +104,7 @@
       icon: pathsIcon,
       badge: $drawingState.paths.length,
     },
+    { id: 'codes', label: PANEL_LABELS.codes, icon: codesIcon },
     { id: 'history', label: PANEL_LABELS.history, icon: historyIcon },
     { id: 'settings', label: PANEL_LABELS.settings, icon: settingsIcon },
     { id: 'help', label: PANEL_LABELS.help, icon: helpIcon },
@@ -150,8 +157,9 @@
         exportSampleRate: config.exportSampleRate,
         strokeWeight: config.strokeWeight,
         speculateScale: config.speculateScale,
-        isContinuousMode: config.isContinuousMode,
+        lineStyle: config.lineStyle,
         floorPlanRotation: config.floorPlanRotation,
+        codeDefs: config.codeDefs,
       },
       floorPlan: state.imageElement ? floorPlanAsset : null,
       video: config.isTranscriptionMode ? videoAsset : null,
@@ -351,10 +359,12 @@
       exportSampleRate: meta.config.exportSampleRate ?? config.exportSampleRate,
       strokeWeight: meta.config.strokeWeight,
       speculateScale: meta.config.speculateScale,
-      isContinuousMode: meta.config.isContinuousMode,
+      lineStyle: sanitizeLineStyle(meta.config.lineStyle),
       floorPlanRotation: meta.config.floorPlanRotation ?? 0,
+      codeDefs: sanitizeCodeDefs(meta.config.codeDefs, codesNeeded(paths)),
     }))
 
+    discardOpenCodes()
     invalidateSpeculateClock()
     drawingState.update((state) => ({
       ...state,
@@ -447,6 +457,11 @@
     const label = entry ? pathLabel(entry.paths, pathId) : 'path'
     await pin(`Before restoring ${label}`)
     invalidateSpeculateClock()
+    // The saved path may use codes that have been removed since.
+    drawingConfig.update((c) => ({
+      ...c,
+      codeDefs: sanitizeCodeDefs(c.codeDefs, codesNeeded([path])),
+    }))
     drawingState.update((state) => {
       const paths = [...state.paths]
       const index = paths.findIndex((p) => p.pathId === pathId)
@@ -654,7 +669,9 @@
     // Awaited, not fire-and-forget: the paths are replaced after this point, so the
     // checkpoint has to capture them first.
     await pin('Before import')
-    replacePathsWithImported(data.paths)
+    const { paths, defs, leftOut } = resolveImportedCodes(data.paths, get(drawingConfig).codeDefs)
+    drawingConfig.update((c) => ({ ...c, codeDefs: defs }))
+    replacePathsWithImported(paths)
 
     if (plan) {
       // Only when the plan itself is replaced: imported coordinates are in unrotated
@@ -677,8 +694,17 @@
     const notes = [
       `Imported ${count} ${count === 1 ? 'path' : 'paths'} ` +
         `(${formatPoints(data.pointCount)} points)${plan ? ' and a floor plan' : ''}.`,
-      'Started a new path.',
     ]
+    const coded = paths.filter((path) => path.codes).length
+    if (coded) notes.push(`${coded} ${coded === 1 ? 'path has' : 'paths have'} codes.`)
+    notes.push('Started a new path.')
+    if (data.unmatchedCodes.length) {
+      notes.push(
+        `No matching path for ${data.unmatchedCodes.join(', ')}, so those codes were not imported. ` +
+          `Name a code file after its path, like ${data.paths[0].name}-codes.csv.`
+      )
+    }
+    if (leftOut) notes.push(`Codes left out: ${leftOut}, as a session holds up to ${MAX_CODES}.`)
     if (unread) notes.push(`${unread} file${unread === 1 ? '' : 's'} could not be read.`)
     if (fallsOutsidePlan(data, plan)) {
       notes.push('Some points fall outside the floor plan, so it may not be the right one.')
@@ -877,6 +903,7 @@
 
 {#snippet dataIcon()}<IconData />{/snippet}
 {#snippet pathsIcon()}<IconPaths />{/snippet}
+{#snippet codesIcon()}<IconCodes />{/snippet}
 {#snippet historyIcon()}<IconHistory />{/snippet}
 {#snippet settingsIcon()}<IconSettings />{/snippet}
 {#snippet helpIcon()}<IconHelp />{/snippet}
@@ -932,6 +959,8 @@
                 onDelete={(id) => (pendingDeletePathId = id)}
                 onClearAll={() => (showClearAllModal = true)}
               />
+            {:else if renderedPanel === 'codes'}
+              <CodesPanel />
             {:else if renderedPanel === 'history'}
               <HistoryPanel autosave={$autosaveStatus} {storageLabel}>
                 {#snippet sessionSection()}

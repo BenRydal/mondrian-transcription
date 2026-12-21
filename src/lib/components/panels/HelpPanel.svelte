@@ -1,5 +1,6 @@
 <script lang="ts">
   import IconHelp from '~icons/material-symbols/help-outline'
+  import { codeKeysLabel } from '$lib/codes/codes'
   import { drawingConfig } from '$lib/stores/drawingConfig'
   import PanelSection from './PanelSection.svelte'
   import { viewPrefs } from '$lib/stores/viewPrefs'
@@ -25,6 +26,10 @@
   const shortcuts = $derived([
     { key: 'F', action: `Forward ${jump}s` },
     { key: 'R', action: `Rewind ${jump}s` },
+    {
+      key: codeKeysLabel($drawingConfig.codeDefs.length),
+      action: 'Hold while recording to code the current path (set up under Codes)',
+    },
     { key: 'S', action: 'Pause or resume 3D spin' },
     ...($drawingConfig.isTranscriptionMode ? videoShortcuts : []),
     { key: 'Ctrl/⌘ S', action: 'Save checkpoint (listed under History), even while typing' },

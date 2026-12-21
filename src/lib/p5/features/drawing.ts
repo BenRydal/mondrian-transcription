@@ -7,11 +7,11 @@ import {
   addPointsToCurrentPath,
   appendFinalPoint,
   appendHoldPoints,
-  findCurrentPath,
+  markerStaysAtEnd,
   syncClockToCurrentPath,
   toggleDrawing,
   toggleDrawingNoVideo,
-  type PathData,
+  waitingPoint,
 } from '../../stores/drawingState'
 import { drawingConfig, getSplitPositionForMode } from '../../stores/drawingConfig'
 import {
@@ -20,10 +20,13 @@ import {
   getFittedImageDisplayRect,
 } from '../../utils/drawingUtils'
 import { mediaClock, speculateClock } from '../../timing/sessionClocks'
-import { lastIndexAtOrBefore, trailRange } from '../../timing/timeWindow'
+import { pointAtTime, trailRange } from '../../timing/timeWindow'
 import { viewPrefs } from '../../stores/viewPrefs'
 import { applyAffine, imageToDisplay, type PathLayer } from './pathLayer'
 import { pulseClock, pulseScale } from '../../utils/pulse'
+import { drawnCodes, syncCodes } from '../../stores/codeRecorder'
+import { pathRuns } from '../../lines/lineBreaks'
+import type { ColorRun } from '../../codes/colorRuns'
 
 type CanvasPos = { x: number; y: number }
 
@@ -171,6 +174,12 @@ export function sampleHold(video?: VideoSource | null, perfMs = performance.now(
   if (now !== null) appendHoldPoints(now)
 }
 
+/** Open, extend or close code intervals against the recording clock. Nothing is coded while
+ * waiting, so what is already recorded stays as it is. */
+export function sampleCodes(video?: VideoSource | null, perfMs = performance.now()) {
+  syncCodes(get(waitingPoint) ? null : recordingClockTime(video, perfMs))
+}
+
 export function drawPaths(p5: p5, layer: PathLayer) {
   const state = get(drawingState)
   const config = get(drawingConfig)
@@ -182,6 +191,7 @@ export function drawPaths(p5: p5, layer: PathLayer) {
   const rect = getFittedImageDisplayRect(p5, getSplitPositionForMode(), imgW, imgH, rotation)
   const m = imageToDisplay(imgW, imgH, rotation, rect)
   const toDisplay = (pt: { x: number; y: number }) => applyAffine(m, pt)
+  const codeColors = config.codeDefs.map((def) => def.color)
 
   const ctx = p5.drawingContext as CanvasRenderingContext2D
   layer.draw(ctx, {
@@ -194,24 +204,25 @@ export function drawPaths(p5: p5, layer: PathLayer) {
       imgW,
       imgH,
       strokeWeight: config.strokeWeight,
-      continuous: config.isContinuousMode,
+      lineStyle: config.lineStyle,
+      codeColors,
     },
     transform: m,
-    paths: state.paths,
+    paths: state.paths.map((path) => ({ ...path, codes: drawnCodes(path) })),
     recording: state.shouldTrackMouse,
   })
 
   p5.push()
 
   // Draw pulsing endpoints
-  const currentEndpoint = findCurrentPath(state)?.points.at(-1) ?? null
   const sessionTime = getSessionTime(config.isTranscriptionMode, state.videoTime)
 
   const { trailSeconds } = get(viewPrefs)
   if (trailSeconds > 0 && (state.isDrawing || state.isVideoPlaying)) {
     for (const path of state.paths) {
       if (path.pathId === state.currentPathId || path.visible === false) continue
-      drawTrail(p5, path, sessionTime, trailSeconds, toDisplay, config.strokeWeight)
+      const runs = pathRuns(path, drawnCodes(path), codeColors, config.lineStyle)
+      drawTrail(p5, path.points, runs, sessionTime, trailSeconds, toDisplay, config.strokeWeight)
     }
   }
 
@@ -219,8 +230,8 @@ export function drawPaths(p5: p5, layer: PathLayer) {
   state.paths.forEach((path) => {
     if (path.visible === false || path.points.length === 0) return
 
-    const endpoint =
-      path.pathId === state.currentPathId ? currentEndpoint : findSyncedEndpoint(path, sessionTime)
+    const atEnd = path.pathId === state.currentPathId && markerStaysAtEnd(state)
+    const endpoint = atEnd ? path.points.at(-1) : pointAtTime(path.points, sessionTime)
     if (!endpoint) return
 
     const { x, y } = toDisplay(endpoint)
@@ -240,39 +251,46 @@ export function speculateNow(): number {
   return speculateClock.timeAt(now)
 }
 
-function findSyncedEndpoint(path: PathData, sessionTime: number): Point | null {
-  return path.points[lastIndexAtOrBefore(path.points, sessionTime)] ?? null
-}
-
 const TRAIL_BANDS = 8
 
+/** Draw a path's recent trail in its runs' colors, fading toward its oldest point. A new
+ * stroke starts wherever the fade band or the color changes, or the path has a break. */
 function drawTrail(
   p5: p5,
-  path: PathData,
+  points: readonly Point[],
+  runs: readonly ColorRun[],
   sessionTime: number,
   seconds: number,
   toDisplay: (pt: { x: number; y: number }) => { x: number; y: number },
   strokeWeight: number
 ) {
-  const range = trailRange(path.points, sessionTime, seconds)
+  const range = trailRange(points, sessionTime, seconds)
   if (!range || range.end === range.start) return
-  const { points } = path
   const tStart = sessionTime - seconds
   const band = (i: number) =>
     Math.min(TRAIL_BANDS - 1, Math.floor(((points[i].time - tStart) / seconds) * TRAIL_BANDS))
-  const color = p5.color(path.color)
 
   p5.noFill()
   p5.strokeWeight(strokeWeight * 2)
+  let r = 0
   let i = range.start
   while (i < range.end) {
+    // The run holding segment i -> i+1 ends after i. If it also starts after i, that
+    // segment is a break between lines, so carry on from the next line.
+    while (r < runs.length && runs[r].to <= i) r++
+    if (r === runs.length) break
+    if (runs[r].from > i) {
+      i = runs[r].from
+      continue
+    }
     const b = band(i + 1)
+    const color = p5.color(runs[r].color)
     color.setAlpha((255 * (b + 1)) / TRAIL_BANDS)
     p5.stroke(color)
     p5.beginShape()
     const first = toDisplay(points[i])
     p5.vertex(first.x, first.y)
-    while (i < range.end && band(i + 1) === b) {
+    while (i < range.end && i < runs[r].to && band(i + 1) === b) {
       i++
       const { x, y } = toDisplay(points[i])
       p5.vertex(x, y)

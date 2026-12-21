@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { handleForwardTranscription, handleRewindTranscription } from '../../stores/drawingState'
+  import {
+    drawingState,
+    handleForwardTranscription,
+    handleRewindTranscription,
+    toggleDrawing,
+  } from '../../stores/drawingState'
+  import { endCurrentTake } from '$lib/p5/features/drawing'
+  import { clamp } from '$lib/utils/math'
   import { PLAYBACK_RATES, formatRate, viewPrefs } from '../../stores/viewPrefs'
   import { formatClock } from '$lib/utils/time'
   import type { VideoSource } from '$lib/video/source'
@@ -32,25 +39,33 @@
     }
   }
 
+  /** Scrubbing ends any take in progress, as jumping back does. */
+  function seek(time: number) {
+    // The duration is NaN until the video has loaded.
+    if (!(videoElement.duration > 0)) return
+    if ($drawingState.shouldTrackMouse) {
+      endCurrentTake(videoElement)
+      toggleDrawing(videoElement)
+    }
+    videoElement.currentTime = clamp(time, 0, videoElement.duration)
+  }
+
   function handleProgressBarClick(e: MouseEvent | TouchEvent) {
     if (!progressBarElement) return
 
     const rect = progressBarElement.getBoundingClientRect()
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX
     const pos = (clientX - rect.left) / rect.width
-    videoElement.currentTime = pos * videoElement.duration
+    seek(pos * videoElement.duration)
   }
 
   function handleKeyPress(e: KeyboardEvent) {
     if (e.key === 'ArrowLeft') {
       e.preventDefault()
-      videoElement.currentTime = Math.max(0, videoElement.currentTime - PROGRESS_KEY_STEP)
+      seek(videoElement.currentTime - PROGRESS_KEY_STEP)
     } else if (e.key === 'ArrowRight') {
       e.preventDefault()
-      videoElement.currentTime = Math.min(
-        videoElement.duration,
-        videoElement.currentTime + PROGRESS_KEY_STEP
-      )
+      seek(videoElement.currentTime + PROGRESS_KEY_STEP)
     }
   }
 

@@ -1,6 +1,8 @@
 import { strFromU8, type Unzipped } from 'fflate'
+import { isCodeCsv, parseCodeCsv, type NamedCode } from '$lib/codes/codes'
 import { FLOOR_PLAN_FILE } from '$lib/export/pathExport'
 import { thinByTime, type TimedPoint } from '$lib/timing/sampling'
+import { toNumber } from '$lib/utils/math'
 import { unzipAsync } from '$lib/utils/zip'
 
 /** Thrown with a message meant to be shown to the user as-is. */
@@ -9,6 +11,7 @@ export class ImportError extends Error {}
 export interface ImportedPath {
   name: string
   points: TimedPoint[]
+  codes?: NamedCode[]
 }
 
 export interface DataExport {
@@ -17,6 +20,8 @@ export interface DataExport {
   pointCount: number
   /** CSVs that could not be read, by file name, so the caller can say so. */
   skipped: string[]
+  /** Code files not named after any imported path, by file name. */
+  unmatchedCodes: string[]
 }
 
 /**
@@ -64,12 +69,6 @@ const isAppleDouble = (path: string) =>
 
 const isCsv = (path: string) =>
   !isAppleDouble(path) && basename(path).toLowerCase().endsWith(CSV_SUFFIX)
-
-function toNumber(cell: string | undefined): number {
-  const text = cell?.trim()
-  // Number('') is 0, which would turn a blank cell into a real coordinate.
-  return text ? Number(text) : NaN
-}
 
 function headerColumns(cells: string[]): ColumnIndex | null {
   const found = COLUMNS.map((column) =>
@@ -128,17 +127,26 @@ interface NamedFile {
   bytes: Uint8Array
 }
 
+const withoutSuffix = (file: string) => file.slice(0, -CSV_SUFFIX.length)
+
 /** Read every CSV, keeping the order given: it decides path order and so path colour. */
 function readPaths(csvs: NamedFile[]) {
   if (csvs.length === 0) fail('No movement data found (no CSV files).')
 
   const paths: ImportedPath[] = []
   const skipped: string[] = []
+  const pathsByFile = new Map<string, ImportedPath>()
+  const codeFiles: { name: string; codes: NamedCode[] }[] = []
   let pointCount = 0
   for (const { name, bytes } of csvs) {
+    const text = strFromU8(bytes)
+    if (isCodeCsv(text)) {
+      codeFiles.push({ name, codes: parseCodeCsv(text) })
+      continue
+    }
     let points: TimedPoint[]
     try {
-      points = parsePathCsv(strFromU8(bytes))
+      points = parsePathCsv(text)
     } catch {
       // Only this file is lost; the caller reports it by name.
       skipped.push(basename(name))
@@ -151,11 +159,23 @@ function readPaths(csvs: NamedFile[]) {
     if (pointCount > MAX_POINTS) {
       fail(`That data has more than ${MAX_POINTS.toLocaleString()} points, which is too many.`)
     }
-    paths.push({ name: pathName(name), points })
+    const path: ImportedPath = { name: pathName(name), points }
+    paths.push(path)
+    pathsByFile.set(withoutSuffix(name), path)
   }
   if (paths.length === 0) fail('None of the CSV files could be read.')
 
-  return { paths, skipped, pointCount }
+  // The file name is all that ties codes to a path: Teacher-codes.csv goes with Teacher.csv.
+  // Export adds a number when that name is taken (see codeFileNames).
+  const unmatchedCodes: string[] = []
+  for (const { name, codes } of codeFiles) {
+    const path = pathsByFile.get(withoutSuffix(name).replace(/-codes(-\d+)?$/, ''))
+    if (!path) unmatchedCodes.push(basename(name))
+    else if (codes.length > 0) path.codes = [...(path.codes ?? []), ...codes]
+    else skipped.push(basename(name))
+  }
+
+  return { paths, skipped, unmatchedCodes, pointCount }
 }
 
 /** Read an already-unzipped data export. Separate so the ZIP is only decoded once. */
@@ -204,7 +224,7 @@ export async function readLooseFiles(csvs: File[], floorPlan: File | null): Prom
 // round-trips by stripping the extension and nothing else, bar an outright silly length.
 function pathName(file: string): string {
   const name = basename(file)
-  return (name.slice(0, -CSV_SUFFIX.length) || name).slice(0, MAX_NAME_CHARS)
+  return (withoutSuffix(name) || name).slice(0, MAX_NAME_CHARS)
 }
 
 /**

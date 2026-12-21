@@ -2,8 +2,10 @@ import type { VideoSource } from '../video/source'
 import { writable, get } from 'svelte/store'
 import type p5 from 'p5'
 import type { Point } from '../p5/types/sketch'
+import { clipCodes, type CodeInterval } from '../codes/codes'
+import { clipBreaks } from '../lines/lineBreaks'
 import { drawingConfig } from '../stores/drawingConfig'
-import { holdTimes, shouldKeepPoint, type TimedPoint } from '../timing/sampling'
+import { holdTimes, MIN_POINT_INTERVAL, shouldKeepPoint, type TimedPoint } from '../timing/sampling'
 import {
   speculateClock,
   syncSpeculateClock,
@@ -23,6 +25,9 @@ export interface PathData {
   pathId: number
   name?: string
   visible?: boolean
+  codes?: CodeInterval[]
+  /** Times of the points where recording resumed, each the start of a new line. */
+  breaks?: number[]
 }
 
 interface DrawingState {
@@ -64,6 +69,21 @@ function clearJumpingOnSeek(videoElement: VideoSource) {
 
 const syntheticPoints = new WeakSet<Point>()
 
+// Set when recording starts, until the first real point says where the new line begins.
+// Hold points don't count: they repeat the position the last line ended on.
+let startsNewLine = false
+
+/** Set while a take has not reached the end of its path, so nothing is being recorded yet.
+ * Holds the pointer's latest position, and the time the wait began. */
+export const waitingPoint = writable<Point | null>(null)
+
+/** Whether the current path's marker belongs at its end: while new points are being added, and
+ * in Speculate mode, which can't be scrubbed. Otherwise it follows the video. */
+export function markerStaysAtEnd(state: Pick<DrawingState, 'shouldTrackMouse'>) {
+  if (!get(drawingConfig).isTranscriptionMode) return true
+  return state.shouldTrackMouse && get(waitingPoint) === null
+}
+
 export const STOPPED_TRACKING = {
   shouldTrackMouse: false,
   isDrawing: false,
@@ -85,7 +105,13 @@ function replacePathAt(paths: PathData[], index: number, path: PathData): PathDa
 }
 
 function truncateAfter(path: PathData, time: number): PathData {
-  return { ...path, points: path.points.filter((point) => point.time <= time) }
+  return {
+    ...path,
+    // A path can start at exactly 0, so rewinding all the way there has to clear that point too.
+    points: time > 0 ? path.points.filter((point) => point.time <= time) : [],
+    codes: clipCodes(path.codes, time),
+    breaks: clipBreaks(path.breaks, time),
+  }
 }
 
 function holdPoint(last: Point, time: number, pathId: number): Point {
@@ -197,8 +223,10 @@ export function handleRewind(source: VideoSource | null) {
 export const drawingState = writable<DrawingState>(initialState)
 
 export function toggleDrawing(videoElement?: VideoSource) {
+  waitingPoint.set(null)
   drawingState.update((state) => {
     const newShouldTrack = !state.shouldTrackMouse
+    startsNewLine = newShouldTrack
 
     if (videoElement) {
       try {
@@ -229,8 +257,10 @@ export function toggleDrawing(videoElement?: VideoSource) {
 }
 
 export function toggleDrawingNoVideo() {
+  waitingPoint.set(null)
   drawingState.update((state) => {
     const newShouldTrack = !state.shouldTrackMouse
+    startsNewLine = newShouldTrack
     return {
       ...state,
       shouldTrackMouse: newShouldTrack,
@@ -267,7 +297,7 @@ export function createNewPath(color: string, startTime = 0) {
  * carries its path's id because the id is stored per point (see encodeChunk).
  */
 export function replacePathsWithImported(
-  imported: readonly { name: string; points: readonly TimedPoint[] }[]
+  imported: readonly { name: string; points: readonly TimedPoint[]; codes?: CodeInterval[] }[]
 ) {
   invalidateSpeculateClock()
   drawingState.update((state) => {
@@ -279,6 +309,7 @@ export function replacePathsWithImported(
         color: PATH_COLORS[index % PATH_COLORS.length],
         name: path.name.trim() || undefined,
         points: path.points.map((p) => freezePoint({ x: p.x, y: p.y, time: p.time, pathId })),
+        codes: path.codes,
       }
     })
     return {
@@ -292,6 +323,7 @@ export function replacePathsWithImported(
 }
 
 export function addPointsToCurrentPath(points: Point[], synthetic = false) {
+  let waiting = get(waitingPoint)
   drawingState.update((state) => {
     if (!state.shouldTrackMouse || points.length === 0) return state
 
@@ -300,28 +332,49 @@ export function addPointsToCurrentPath(points: Point[], synthetic = false) {
 
     const currentPath = state.paths[index]
     const updatedPoints = [...currentPath.points]
+    let breaks = currentPath.breaks
     let changed = false
     for (const point of points) {
       const last = updatedPoints.at(-1)
-      if (!shouldKeepPoint(last?.time, point.time)) {
-        const replaces =
-          !synthetic &&
-          syntheticPoints.has(last!) &&
-          point.time >= last!.time &&
-          shouldKeepPoint(updatedPoints.at(-2)?.time, point.time)
-        if (!replaces) continue
-        updatedPoints.pop()
+      const startsLine = startsNewLine && !synthetic
+      let { time } = point
+      if (!shouldKeepPoint(last?.time, time)) {
+        if (startsLine && last!.time - time < MIN_POINT_INTERVAL) {
+          // A take can start at the time the last one ended. Keep both positions, a moment apart.
+          time = last!.time + MIN_POINT_INTERVAL
+        } else {
+          const replaces =
+            !synthetic &&
+            syntheticPoints.has(last!) &&
+            time >= last!.time &&
+            shouldKeepPoint(updatedPoints.at(-2)?.time, time)
+          if (!replaces) {
+            if (startsLine) waiting = { ...point, time: waiting?.time ?? time }
+            continue
+          }
+          updatedPoints.pop()
+        }
       }
-      const stored = freezePoint(point)
+      const stored = freezePoint({ ...point, time })
       if (synthetic) syntheticPoints.add(stored)
+      if (startsLine) {
+        if (updatedPoints.length > 0) breaks = [...(breaks ?? []), time]
+        startsNewLine = false
+        waiting = null
+      }
       updatedPoints.push(stored)
       changed = true
     }
     if (!changed) return state
 
-    const paths = replacePathAt(state.paths, index, { ...currentPath, points: updatedPoints })
+    const paths = replacePathAt(state.paths, index, {
+      ...currentPath,
+      points: updatedPoints,
+      breaks,
+    })
     return { ...state, paths }
   })
+  waitingPoint.set(waiting)
 }
 
 export function appendFinalPoint(time: number) {
@@ -338,6 +391,12 @@ export function appendHoldPoints(now: number) {
   const state = get(drawingState)
   const lastPoint = findCurrentPath(state)?.points.at(-1)
   if (!state.shouldTrackMouse || !lastPoint) return
+  const waiting = get(waitingPoint)
+  if (waiting && now >= lastPoint.time) {
+    // The video has caught up, so the new line starts here even if the pointer is held still.
+    addPointsToCurrentPath([{ ...waiting, time: now }])
+    return
+  }
   const { x, y, pathId } = lastPoint
   addPointsToCurrentPath(
     holdTimes(lastPoint.time, now).map((time) => ({ x, y, time, pathId })),
@@ -385,6 +444,10 @@ export function deletePathById(pathId: number) {
       lastPathId: Math.max(state.lastPathId, pathId, newCurrentPathId),
     }
   })
+}
+
+export function addCodeToPath(pathId: number, code: CodeInterval) {
+  patchPathById(pathId, (path) => ({ codes: [...(path.codes ?? []), code] }))
 }
 
 export function togglePathVisibility(pathId: number) {

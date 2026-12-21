@@ -51,8 +51,10 @@ No installation required—runs entirely in your browser.
 - **Example Videos** — Start from built-in sports, museum and classroom videos with matching floor plans.
 - **Playback Control** — Slow down or speed up playback (0.25×–2×), step frame by frame, and jump forward or back.
 - **Click or Hold to Draw** — Click to start and stop tracing, or hold the pointer down and let go to pause (Settings → Recording).
+- **Line Styles** — Draw each path as one continuous line, as separate lines that start fresh each time you start recording, or as dots (Settings → Line Style). Switch at any time; the recorded data is the same.
 - **Multi-Scale Support** — Works for gesture-level, room-level, or building-level movement.
 - **Multiple Paths** — Track multiple people or objects with color-coded, renamable paths, with optional trails for the other paths.
+- **Coding While Tracing** — Hold a number key while recording to code stretches of a path. Start with three codes and add up to nine, each with its own name and color, in the Codes panel.
 - **3D Space-Time View** — Turn on 3D in the top bar to watch paths rise through time above the floor plan while you draw.
 - **Frame-Rate Independent Timing** — Points are timestamped from pointer events on one session clock and exported on a shared time grid.
 - **Autosave, Checkpoints and Sessions** — Work is saved in the browser as you go, with named checkpoints, earlier versions, per-path restore and multiple sessions.
@@ -66,6 +68,8 @@ No installation required—runs entirely in your browser.
 ### Transcription Mode
 
 For transcribing movement from video. Load a video (a local file, or one of the example videos in the Data panel) and a floor plan side-by-side, then trace movement as the video plays. Points are timestamped to video playback time.
+
+Scrubbing back never changes what a path has already recorded, movement or codes. If you start recording before the path's end, Mondrian shows a message and waits: new tracing and codes start once the video reaches that point, and until then the path's dot shows where it was at each moment. To redo part of a path instead, press `R` to jump back, which deletes everything the path recorded after the point you land on.
 
 ### Speculate Mode
 
@@ -94,6 +98,7 @@ Everything stays on your device. To keep work somewhere else, use **Export** or 
 | ----------- | ----------------------------------------------- |
 | `F`         | Jump forward (5 s with video, 1 s in Speculate) |
 | `R`         | Jump back (5 s with video, 1 s in Speculate)    |
+| `1`–`9`     | Hold while recording to code the current path   |
 | `S`         | Pause or resume the 3D spin                     |
 | `←` `→`     | Step one frame while paused (video)             |
 | `Shift ←/→` | Step one second while paused (video)            |
@@ -112,6 +117,8 @@ Each CSV has three columns: `x`, `y` and `time`. The coordinates are pixels on t
 
 Each file is named after its path, so `Teacher.csv`, or `path-2.csv` if you never named it. The [Interaction Geography Slicer](https://www.interactiongeography.org) treats that file name as the person's name and matches it to speakers in a transcript — so name your paths the way the speakers appear there. Two paths with the same name become `Teacher.csv` and `Teacher-2.csv`.
 
+A path with codes also gets its own code file, such as `Teacher-codes.csv`, with three columns: `code`, `start` and `end`. Times are in seconds, and codes that overlap get a row each.
+
 In Speculate mode, export asks how long the session should be. Keep the default to export the timings you drew, or enter a different total to stretch or squeeze every path to fit.
 
 ### Importing
@@ -123,11 +130,12 @@ You can also pick the files directly instead of a ZIP — any number of CSVs, pl
 What happens next:
 
 - **Your imported paths become a backdrop.** Recording starts a new, empty path on top of them, so you can trace another person without touching what you imported.
+- **Codes come back with their paths.** Each code file has to be named after its path, so if you rename `Teacher.csv`, rename `Teacher-codes.csv` to match. Codes are matched to your current ones by name, so their keys and colors may differ from the original session.
 - **Times are read for the mode you are in** — video seconds in Transcription mode, session seconds in Speculate mode.
 - **In Transcription mode you need the video back** before you can record. Mondrian shows a prompt asking for it.
 - **If the floor plan is the wrong one**, the paths land in the wrong place and Mondrian says so. Import again with the right image to replace both. Use import rather than the **Floor Plan** button, which deletes your paths in Speculate mode.
 
-Writing your own CSVs works too. The header is optional, `x`, `y` and `time` can be in any order, extra columns are ignored, and bad rows are skipped. Keep values unquoted, as commas inside quotes are not understood. Round-tripping is slightly lossy, since export rounds coordinates and puts times on an even grid.
+Writing your own CSVs works too. The header is optional, `x`, `y` and `time` can be in any order, extra columns are ignored, and bad rows are skipped. Keep values unquoted, as commas inside quotes are not understood. Round-tripping is slightly lossy, since export rounds coordinates and puts times on an even grid. The breaks between separate lines are not in the CSVs either, so imported paths draw as one line. To move a session exactly as it is, use **Export history** instead.
 
 ---
 

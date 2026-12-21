@@ -248,8 +248,8 @@
       />
     </label>
     <p class="text-xs text-base-content/50">
-      A previous export: a ZIP, or path CSVs with an optional floor plan image. Replaces the floor
-      plan and paths in this session.
+      A previous export: a ZIP, or path and code CSVs with an optional floor plan image. Replaces
+      the floor plan and paths in this session.
     </p>
   {/if}
 </div>

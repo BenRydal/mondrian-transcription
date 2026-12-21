@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
+import { sanitizeCodeDefs } from '../codes/codes'
 import { pathCsvFiles } from '../export/pathExport'
 import { zipBlob } from '../utils/zip'
 import {
@@ -271,6 +272,54 @@ describe('round trip', () => {
     color: '#f00',
     name,
     points: times.map((time, i) => ({ x: i, y: i * 2, time, pathId })),
+  })
+
+  it('brings codes back on their own paths, even when file names collide', () => {
+    const coded = (pathId: number, slot: number, name: string) => ({
+      ...path(pathId, [0, 1, 2], name),
+      codes: [{ slot, start: 0.5, end: 1.5 }],
+    })
+    // "A-codes" is a path here, so A's codes are exported as A-codes-2.csv.
+    const exported = pathCsvFiles(
+      [coded(1, 0, 'A'), coded(2, 1, 'A-codes'), path(3, [0, 1], 'Aide')],
+      {
+        isTranscriptionMode: true,
+        sampleRate: 1,
+        speculateScale: 1,
+        codeDefs: sanitizeCodeDefs([{ name: 'talk, "loud"' }, { name: 'gesture' }]),
+      }
+    )
+    const result = readDataExport(exported)
+    expect(result.paths.map((p) => [p.name, p.codes])).toEqual([
+      ['A', [{ name: 'talk, "loud"', start: 0.5, end: 1.5 }]],
+      ['A-codes', [{ name: 'gesture', start: 0.5, end: 1.5 }]],
+      ['Aide', undefined],
+    ])
+    expect(result.skipped).toEqual([])
+    expect(result.unmatchedCodes).toEqual([])
+  })
+
+  it('matches codes to paths inside a folder, whatever order they come in', () => {
+    const result = readDataExport(
+      files({
+        'export/Teacher-codes.csv': 'code,start,end\ntalk,0,1',
+        'export/Teacher.csv': csv('0,0,0', '1,1,1'),
+      })
+    )
+    expect(result.paths[0].codes).toEqual([{ name: 'talk', start: 0, end: 1 }])
+  })
+
+  it('reports code files that match no path or have no usable rows', () => {
+    const result = readDataExport(
+      files({
+        'Teacher.csv': csv('0,0,0', '1,1,1'),
+        'gesture-codes.csv': 'code,start,end\ntalk,0,1',
+        'Teacher-codes.csv': 'code,start,end\ntalk,2,1',
+      })
+    )
+    expect(result.paths.map((p) => p.codes)).toEqual([undefined])
+    expect(result.unmatchedCodes).toEqual(['gesture-codes.csv'])
+    expect(result.skipped).toEqual(['Teacher-codes.csv'])
   })
 
   it('imports what a transcription-mode export wrote', async () => {

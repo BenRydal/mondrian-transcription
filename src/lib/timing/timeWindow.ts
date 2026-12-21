@@ -13,6 +13,16 @@ export function lastIndexAtOrBefore(points: readonly Timed[], t: number): number
   return lo - 1
 }
 
+// A take's last point can be stamped slightly after the time the video reports once paused.
+const END_TOLERANCE = 0.05
+
+/** Where a path was at time `t`, or null if it hadn't started. */
+export function pointAtTime<T extends Timed>(points: readonly T[], t: number): T | null {
+  const last = points.at(-1)
+  if (last && last.time - t <= END_TOLERANCE) return last
+  return points[lastIndexAtOrBefore(points, t)] ?? null
+}
+
 export function trailRange(
   points: readonly Timed[],
   t: number,

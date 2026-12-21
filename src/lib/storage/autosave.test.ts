@@ -38,7 +38,7 @@ function snapshot(points: number): SnapshotInput {
       isTranscriptionMode: false,
       strokeWeight: 5,
       speculateScale: 1,
-      isContinuousMode: true,
+      lineStyle: 'continuous',
     },
     floorPlan: null,
     video: null,
