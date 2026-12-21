@@ -34,7 +34,7 @@ function makeInput(overrides: Partial<SnapshotInput> = {}): SnapshotInput {
       exportSampleRate: 10,
       strokeWeight: 5,
       speculateScale: 1,
-      isContinuousMode: true,
+      lineStyle: 'continuous',
       floorPlanRotation: 90,
     },
     floorPlan: {
@@ -603,7 +603,7 @@ describe('SessionDb migrations', () => {
         pollingRate: 20,
         strokeWeight: 4,
         speculateScale: 30,
-        isContinuousMode: true,
+        lineStyle: 'continuous',
       },
       floorPlanDataUrl: 'data:image/png;base64,' + btoa('legacy-png'),
       imageWidth: 100,

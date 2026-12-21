@@ -7,14 +7,9 @@ import { lastIndexAtOrBefore } from '../timing/timeWindow'
 export const LINE_STYLES = ['continuous', 'segmented', 'dots'] as const
 export type LineStyle = (typeof LINE_STYLES)[number]
 
-/** The style a saved config asks for. Sessions saved before there were three styles only
- * have `isContinuousMode`. */
-export function savedLineStyle(config: {
-  lineStyle?: unknown
-  isContinuousMode?: boolean
-}): LineStyle {
-  const known = LINE_STYLES.find((style) => style === config.lineStyle)
-  return known ?? (config.isContinuousMode === false ? 'dots' : 'continuous')
+/** A saved line style, or continuous if it is missing or unknown. */
+export function sanitizeLineStyle(raw: unknown): LineStyle {
+  return LINE_STYLES.find((style) => style === raw) ?? 'continuous'
 }
 
 /** Drop breaks after `time`, as rewinding drops the points after it. */

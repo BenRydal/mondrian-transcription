@@ -25,9 +25,7 @@ export interface SessionConfig {
   exportSampleRate?: number
   strokeWeight: number
   speculateScale: number
-  /** Superseded by lineStyle; still written so older versions can open the session. */
-  isContinuousMode: boolean
-  lineStyle?: LineStyle
+  lineStyle: LineStyle
   floorPlanRotation?: RotationAngle
   codeDefs?: CodeDef[]
 }

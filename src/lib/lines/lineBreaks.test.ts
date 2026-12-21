@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clipBreaks, sanitizeBreaks, savedLineStyle, splitAtBreaks } from './lineBreaks'
+import { clipBreaks, sanitizeBreaks, sanitizeLineStyle, splitAtBreaks } from './lineBreaks'
 
 const points = Array.from({ length: 10 }, (_, time) => ({ time }))
 const run = (color: string, from: number, to: number) => ({ color, from, to })
@@ -45,11 +45,10 @@ describe('splitAtBreaks', () => {
 })
 
 describe('saved values', () => {
-  it('maps the old continuous setting, and prefers a valid line style', () => {
-    expect(savedLineStyle({ isContinuousMode: true })).toBe('continuous')
-    expect(savedLineStyle({ isContinuousMode: false })).toBe('dots')
-    expect(savedLineStyle({ isContinuousMode: true, lineStyle: 'segmented' })).toBe('segmented')
-    expect(savedLineStyle({ isContinuousMode: false, lineStyle: 'wavy' })).toBe('dots')
+  it('keeps a valid line style and falls back to continuous', () => {
+    expect(sanitizeLineStyle('segmented')).toBe('segmented')
+    expect(sanitizeLineStyle('wavy')).toBe('continuous')
+    expect(sanitizeLineStyle(undefined)).toBe('continuous')
   })
 
   it('cleans and clips breaks', () => {

@@ -28,7 +28,7 @@
   } from '$lib/stores/drawingState'
   import { drawingConfig } from '$lib/stores/drawingConfig'
   import { codesNeeded, MAX_CODES, resolveImportedCodes, sanitizeCodeDefs } from '$lib/codes/codes'
-  import { savedLineStyle } from '$lib/lines/lineBreaks'
+  import { sanitizeLineStyle } from '$lib/lines/lineBreaks'
   import { discardOpenCodes } from '$lib/stores/codeRecorder'
   import { invalidateSpeculateClock } from '$lib/timing/sessionClocks'
   import { hasRecordedData } from '$lib/stores/sessionRecovery'
@@ -157,7 +157,6 @@
         exportSampleRate: config.exportSampleRate,
         strokeWeight: config.strokeWeight,
         speculateScale: config.speculateScale,
-        isContinuousMode: config.lineStyle !== 'dots',
         lineStyle: config.lineStyle,
         floorPlanRotation: config.floorPlanRotation,
         codeDefs: config.codeDefs,
@@ -360,7 +359,7 @@
       exportSampleRate: meta.config.exportSampleRate ?? config.exportSampleRate,
       strokeWeight: meta.config.strokeWeight,
       speculateScale: meta.config.speculateScale,
-      lineStyle: savedLineStyle(meta.config),
+      lineStyle: sanitizeLineStyle(meta.config.lineStyle),
       floorPlanRotation: meta.config.floorPlanRotation ?? 0,
       codeDefs: sanitizeCodeDefs(meta.config.codeDefs, codesNeeded(paths)),
     }))
