@@ -25,7 +25,8 @@ import { viewPrefs } from '../../stores/viewPrefs'
 import { applyAffine, imageToDisplay, type PathLayer } from './pathLayer'
 import { pulseClock, pulseScale } from '../../utils/pulse'
 import { drawnCodes, syncCodes } from '../../stores/codeRecorder'
-import { pathRuns, type LineStyle } from '../../lines/lineBreaks'
+import { pathRuns } from '../../lines/lineBreaks'
+import type { ColorRun } from '../../codes/colorRuns'
 
 type CanvasPos = { x: number; y: number }
 
@@ -220,16 +221,8 @@ export function drawPaths(p5: p5, layer: PathLayer) {
   if (trailSeconds > 0 && (state.isDrawing || state.isVideoPlaying)) {
     for (const path of state.paths) {
       if (path.pathId === state.currentPathId || path.visible === false) continue
-      drawTrail(
-        p5,
-        path,
-        codeColors,
-        sessionTime,
-        trailSeconds,
-        toDisplay,
-        config.strokeWeight,
-        config.lineStyle
-      )
+      const runs = pathRuns(path, drawnCodes(path), codeColors, config.lineStyle)
+      drawTrail(p5, path.points, runs, sessionTime, trailSeconds, toDisplay, config.strokeWeight)
     }
   }
 
@@ -264,22 +257,19 @@ function findSyncedEndpoint(path: PathData, sessionTime: number): Point | null {
 
 const TRAIL_BANDS = 8
 
-/** Draw a path's recent trail in its code colors, fading toward its oldest point. A new
+/** Draw a path's recent trail in its runs' colors, fading toward its oldest point. A new
  * stroke starts wherever the fade band or the color changes, or the path has a break. */
 function drawTrail(
   p5: p5,
-  path: PathData,
-  codeColors: readonly string[],
+  points: readonly Point[],
+  runs: readonly ColorRun[],
   sessionTime: number,
   seconds: number,
   toDisplay: (pt: { x: number; y: number }) => { x: number; y: number },
-  strokeWeight: number,
-  lineStyle: LineStyle
+  strokeWeight: number
 ) {
-  const range = trailRange(path.points, sessionTime, seconds)
+  const range = trailRange(points, sessionTime, seconds)
   if (!range || range.end === range.start) return
-  const { points } = path
-  const runs = pathRuns(path, drawnCodes(path), codeColors, lineStyle)
   const tStart = sessionTime - seconds
   const band = (i: number) =>
     Math.min(TRAIL_BANDS - 1, Math.floor(((points[i].time - tStart) / seconds) * TRAIL_BANDS))

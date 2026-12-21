@@ -94,14 +94,12 @@ function replacePathAt(paths: PathData[], index: number, path: PathData): PathDa
 }
 
 function truncateAfter(path: PathData, time: number): PathData {
-  const truncated = { ...path, points: path.points.filter((point) => point.time <= time) }
-  const codes = clipCodes(path.codes, time)
-  if (codes) truncated.codes = codes
-  else delete truncated.codes
-  const breaks = clipBreaks(path.breaks, time)
-  if (breaks) truncated.breaks = breaks
-  else delete truncated.breaks
-  return truncated
+  return {
+    ...path,
+    points: path.points.filter((point) => point.time <= time),
+    codes: clipCodes(path.codes, time),
+    breaks: clipBreaks(path.breaks, time),
+  }
 }
 
 function holdPoint(last: Point, time: number, pathId: number): Point {

@@ -23,7 +23,7 @@
 
   const lineStyles: { value: LineStyle; label: string }[] = [
     { value: 'continuous', label: 'Continuous' },
-    { value: 'segmented', label: 'Separate' },
+    { value: 'separate', label: 'Separate' },
     { value: 'dots', label: 'Dots' },
   ]
 
@@ -74,7 +74,7 @@
       itemClass="flex-1 px-2"
     />
     <p class="text-xs text-base-content/60">
-      {#if $drawingConfig.lineStyle === 'segmented'}
+      {#if $drawingConfig.lineStyle === 'separate'}
         Starts a new line each time you start recording, on the same path.
       {:else if $drawingConfig.lineStyle === 'dots'}
         Draws a dot for each recorded point.

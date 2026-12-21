@@ -160,7 +160,7 @@ describe('planLayer', () => {
     ['rotation', { rotation: 90 as RotationAngle }],
     ['image size', { imgW: 800 }],
     ['stroke weight', { strokeWeight: 3 }],
-    ['line style', { lineStyle: 'segmented' as const }],
+    ['line style', { lineStyle: 'separate' as const }],
     ['code colors', { codeColors: ['#E69F00', '#000000'] }],
   ])('rebuilds when the %s changes', (_, patch) => {
     const paths = [path(1)]
@@ -350,10 +350,10 @@ describe('drawing line breaks', () => {
     }
   }
 
-  it('lifts the pen at a break only in the segmented style', () => {
+  it('lifts the pen at a break only in the separate style', () => {
     const draw = layerDraw()
     const input = path(1, pts(5), { breaks: [0.3] })
-    expect(draw('segmented', input)).toBe('A0 M0 L1 L2 A3 M3 L4')
+    expect(draw('separate', input)).toBe('A0 M0 L1 L2 A3 M3 L4')
     expect(draw('continuous', input)).toBe('A0 M0 L1 L2 L3 L4')
     expect(draw('dots', input)).not.toContain('L')
   })
@@ -368,9 +368,9 @@ describe('drawing line breaks', () => {
   it('does not join a new line appended to what is already drawn', () => {
     const draw = layerDraw()
     const all = pts(6)
-    draw('segmented', path(1, all.slice(0, 3)))
+    draw('separate', path(1, all.slice(0, 3)))
     const resumed = { breaks: [all[3].time] }
-    expect(draw('segmented', path(1, all.slice(0, 4), resumed))).toBe('A3')
-    expect(draw('segmented', path(1, all, resumed))).toBe('M3 L4 L5')
+    expect(draw('separate', path(1, all.slice(0, 4), resumed))).toBe('A3')
+    expect(draw('separate', path(1, all, resumed))).toBe('M3 L4 L5')
   })
 })

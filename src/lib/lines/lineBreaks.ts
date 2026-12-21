@@ -4,7 +4,7 @@ import { lastIndexAtOrBefore } from '../timing/timeWindow'
 
 /** How recorded paths are drawn: one unbroken line, a new line each time recording starts,
  * or a dot per point. Display only; every style records the same data. */
-export const LINE_STYLES = ['continuous', 'segmented', 'dots'] as const
+export const LINE_STYLES = ['continuous', 'separate', 'dots'] as const
 export type LineStyle = (typeof LINE_STYLES)[number]
 
 /** A saved line style, or continuous if it is missing or unknown. */
@@ -42,24 +42,16 @@ export function splitAtBreaks(
     if (index > starts.at(-1)!) starts.push(index)
   }
 
-  const split: ColorRun[] = []
-  let r = 0
-  starts.forEach((start, i) => {
+  return starts.flatMap((start, i) => {
     const end = (starts[i + 1] ?? points.length) - 1
-    while (r < runs.length - 1 && runs[r].to <= start) r++
     if (start === end) {
-      split.push({ color: runs[r].color, from: start, to: end })
-      return
+      const run = runs.find((r) => r.to > start) ?? runs.at(-1)!
+      return [{ color: run.color, from: start, to: end }]
     }
-    for (let k = r; k < runs.length && runs[k].from < end; k++) {
-      split.push({
-        color: runs[k].color,
-        from: Math.max(runs[k].from, start),
-        to: Math.min(runs[k].to, end),
-      })
-    }
+    return runs
+      .filter((r) => r.from < end && r.to > start)
+      .map((r) => ({ ...r, from: Math.max(r.from, start), to: Math.min(r.to, end) }))
   })
-  return split
 }
 
 /** The color runs to draw a path with in this style. Shared by the 2D and 3D views. */
@@ -70,5 +62,5 @@ export function pathRuns(
   lineStyle: LineStyle
 ): readonly ColorRun[] {
   const runs = colorRuns(path.points, codes, path.color, codeColors)
-  return lineStyle === 'segmented' ? splitAtBreaks(runs, path.points, path.breaks) : runs
+  return lineStyle === 'separate' ? splitAtBreaks(runs, path.points, path.breaks) : runs
 }

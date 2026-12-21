@@ -46,7 +46,7 @@ describe('splitAtBreaks', () => {
 
 describe('saved values', () => {
   it('keeps a valid line style and falls back to continuous', () => {
-    expect(sanitizeLineStyle('segmented')).toBe('segmented')
+    expect(sanitizeLineStyle('separate')).toBe('separate')
     expect(sanitizeLineStyle('wavy')).toBe('continuous')
     expect(sanitizeLineStyle(undefined)).toBe('continuous')
   })
