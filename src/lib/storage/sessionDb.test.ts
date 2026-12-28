@@ -34,7 +34,7 @@ function makeInput(overrides: Partial<SnapshotInput> = {}): SnapshotInput {
       exportSampleRate: 10,
       strokeWeight: 5,
       speculateScale: 1,
-      isContinuousMode: true,
+      lineStyle: 'continuous',
       floorPlanRotation: 90,
     },
     floorPlan: {
@@ -166,6 +166,30 @@ describe('SessionDb chunked storage', () => {
     const result = await db.save(SID, makeInput({ paths: renamed }))
     expect(result.chunksWritten).toBe(0)
     expect((await db.loadLatest(SID))!.paths).toEqual(renamed)
+    db.close()
+  })
+
+  it('saves a codes-only change without new chunks, and restores the codes', async () => {
+    const db = await SessionDb.open({ dbName: freshName() })
+    const paths = [makePath(1500)]
+    await db.save(SID, makeInput({ paths }))
+    const coded = [{ ...paths[0], codes: [{ slot: 2, start: 0.5, end: 1.25 }] }]
+    const result = await db.save(SID, makeInput({ paths: coded }))
+    expect(result.skipped).toBe(false)
+    expect(result.chunksWritten).toBe(0)
+    const restored = await db.loadLatest(SID)
+    expect(restored!.paths).toEqual(coded)
+    expect(restored!.meta.paths[0]).not.toHaveProperty('codes')
+    db.close()
+  })
+
+  it('saves and restores line breaks, leaving them out of snapshot listings', async () => {
+    const db = await SessionDb.open({ dbName: freshName() })
+    const paths = [{ ...makePath(1500), breaks: [0.1 + 0.2, 7.77] }]
+    await db.save(SID, makeInput({ paths }))
+    const restored = await db.loadLatest(SID)
+    expect(restored!.paths).toEqual(paths)
+    expect(restored!.meta.paths[0]).not.toHaveProperty('breaks')
     db.close()
   })
 
@@ -579,7 +603,7 @@ describe('SessionDb migrations', () => {
         pollingRate: 20,
         strokeWeight: 4,
         speculateScale: 30,
-        isContinuousMode: true,
+        lineStyle: 'continuous',
       },
       floorPlanDataUrl: 'data:image/png;base64,' + btoa('legacy-png'),
       imageWidth: 100,

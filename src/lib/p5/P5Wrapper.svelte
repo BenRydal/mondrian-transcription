@@ -21,15 +21,20 @@
     handleForward,
     handleRewind,
     STOPPED_TRACKING,
+    waitingPoint,
   } from '../stores/drawingState'
   import {
     setupDrawing,
     drawPaths,
     endCurrentTake,
     observeVideo,
+    sampleCodes,
     sampleHold,
     speculateNow,
   } from './features/drawing'
+  import { discardOpenCodes, pressCode, releaseAllCodes, releaseCode } from '../stores/codeRecorder'
+  import { codeSlotForKey } from '$lib/codes/codes'
+  import CodeBadges from '../components/CodeBadges.svelte'
   import { PathLayer } from './features/pathLayer'
   import { createRedrawRequester, setLooping } from './loop'
   import {
@@ -54,6 +59,7 @@
   import { isShortcutEvent } from '$lib/utils/keyboard'
   import { hasRecordedData } from '$lib/stores/sessionRecovery'
   import { clamp } from '$lib/utils/math'
+  import { formatClock } from '$lib/utils/time'
   import { speculateClock } from '$lib/timing/sessionClocks'
   import SpaceTimeView from '../components/spacetime/SpaceTimeView.svelte'
   import { stepPlaybackRate, viewPrefs } from '$lib/stores/viewPrefs'
@@ -86,6 +92,12 @@
   const videoHeight = $derived(videoHeightPercent($drawingConfig))
   const showSpaceTime = $derived($drawingConfig.showSpaceTime)
   const hasRecordedPaths = $derived(hasRecordedData($drawingState.paths))
+
+  const pathEnd = $derived(findCurrentPath($drawingState)?.points.at(-1)?.time ?? 0)
+  // Short waits, such as after stepping back a frame, are over before a message could be read.
+  const showWaiting = $derived(
+    $drawingState.shouldTrackMouse && $waitingPoint !== null && pathEnd - $waitingPoint.time > 1
+  )
 
   function spaceTimeNow() {
     return $drawingConfig.isTranscriptionMode
@@ -194,7 +206,15 @@
   onMount(() => {
     const handleKeydown = (e: KeyboardEvent) => {
       if (!isShortcutEvent(e)) return
-      if (e.key.toLowerCase() === 'f') {
+      const codeSlot = codeSlotForKey(e.code, $drawingConfig.codeDefs.length)
+      if (codeSlot !== null) {
+        e.preventDefault()
+        if (!e.repeat) {
+          pressCode(codeSlot)
+          sampleCodes(source)
+          syncLoop()
+        }
+      } else if (e.key.toLowerCase() === 'f') {
         e.preventDefault()
         handleForward(source)
       } else if (e.key.toLowerCase() === 'r') {
@@ -231,12 +251,31 @@
     }
 
     const resizeObserver = new ResizeObserver(updateDimensions)
+    // Released wherever focus is, so a code never sticks open behind an input.
+    const handleKeyup = (e: KeyboardEvent) => {
+      const codeSlot = codeSlotForKey(e.code)
+      if (codeSlot === null) return
+      releaseCode(codeSlot)
+      sampleCodes(source)
+      syncLoop()
+    }
+    // A key held while the window loses focus never sends its keyup.
+    const handleBlur = () => {
+      releaseAllCodes()
+      sampleCodes(source)
+      syncLoop()
+    }
+
     window.addEventListener('keydown', handleKeydown)
+    window.addEventListener('keyup', handleKeyup)
+    window.addEventListener('blur', handleBlur)
     resizeObserver.observe(containerDiv)
     updateDimensions()
 
     return () => {
       window.removeEventListener('keydown', handleKeydown)
+      window.removeEventListener('keyup', handleKeyup)
+      window.removeEventListener('blur', handleBlur)
       resizeObserver.disconnect()
     }
   })
@@ -335,6 +374,7 @@
         if (videoElement) drawVideo(p5, videoElement)
       }
       sampleHold(source)
+      sampleCodes(source)
 
       drawRotatedImage()
       drawPaths(p5, pathLayer)
@@ -488,6 +528,7 @@
         isTranscriptionMode: $drawingConfig.isTranscriptionMode,
         sampleRate: $drawingConfig.exportSampleRate,
         speculateScale: $drawingConfig.speculateScale,
+        codeDefs: $drawingConfig.codeDefs,
       })
     )
     return files
@@ -499,6 +540,7 @@
       source.pause()
     }
 
+    discardOpenCodes()
     drawingState.update((state) => ({ ...state, ...STOPPED_TRACKING, paths: [], currentPathId: 0 }))
   }
 
@@ -672,10 +714,27 @@
     </div>
   {/if}
 
+  <CodeBadges />
+
   {#if source}
     <VideoControls videoElement={source} />
   {:else if showSpeculateControls}
     <SpeculateControls left={showSplit ? ($drawingConfig.splitPosition + 100) / 2 : 50} />
+  {/if}
+
+  {#if showWaiting}
+    <div
+      class="absolute top-4 left-4 right-4 flex justify-center pointer-events-none"
+      role="status"
+    >
+      <div class="alert alert-info shadow-lg max-w-md">
+        <IconInfo class="h-5 w-5" />
+        <span class="text-sm">
+          Already recorded up to {formatClock(pathEnd)}. New tracing and codes start there. To redo
+          this part instead, press R to jump back, which deletes everything after it.
+        </span>
+      </div>
+    </div>
   {/if}
 
   <!-- Assets needed for recovered session -->

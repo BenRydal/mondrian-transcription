@@ -1,6 +1,7 @@
 <script lang="ts">
   import { drawingConfig } from '$lib/stores/drawingConfig'
   import { drawingState } from '$lib/stores/drawingState'
+  import type { LineStyle } from '$lib/lines/lineBreaks'
   import PanelSection from './PanelSection.svelte'
   import SegmentedControl from '$lib/components/SegmentedControl.svelte'
   import {
@@ -18,6 +19,12 @@
   const newPathStarts: { value: NewPathStart; label: string }[] = [
     { value: 'zero', label: '0:00' },
     { value: 'current', label: 'Current time' },
+  ]
+
+  const lineStyles: { value: LineStyle; label: string }[] = [
+    { value: 'continuous', label: 'Continuous' },
+    { value: 'separate', label: 'Separate' },
+    { value: 'dots', label: 'Dots' },
   ]
 
   const strokeWeights = [1, 2, 3, 4, 5, 8, 10]
@@ -47,10 +54,6 @@
     viewPrefs.update((p) => ({ ...p, trailSeconds }))
   }
 
-  function toggleContinuousMode() {
-    drawingConfig.update((c) => ({ ...c, isContinuousMode: !c.isContinuousMode }))
-  }
-
   function setJumpValue(e: Event) {
     const value = parseFloat((e.currentTarget as HTMLInputElement).value)
     drawingConfig.update((c) => ({
@@ -61,6 +64,26 @@
 </script>
 
 <div class="flex flex-col gap-6 px-3 py-4">
+  <PanelSection title="Line Style">
+    <SegmentedControl
+      options={lineStyles}
+      value={$drawingConfig.lineStyle}
+      onSelect={(lineStyle) => drawingConfig.update((c) => ({ ...c, lineStyle }))}
+      label="Line Style"
+      class="w-full"
+      itemClass="flex-1 px-2"
+    />
+    <p class="text-xs text-base-content/60">
+      {#if $drawingConfig.lineStyle === 'separate'}
+        Starts a new line each time you start recording, on the same path.
+      {:else if $drawingConfig.lineStyle === 'dots'}
+        Draws a dot for each recorded point.
+      {:else}
+        Joins each path into one line, across pauses in recording.
+      {/if}
+    </p>
+  </PanelSection>
+
   <PanelSection title="Recording">
     <SegmentedControl
       options={recordingModes}
@@ -171,15 +194,5 @@
         Highlights where other paths just moved, while recording or playing.
       </p>
     </div>
-
-    <label class="flex items-center justify-between gap-2 cursor-pointer">
-      <span class="text-sm">Continuous Mode</span>
-      <input
-        type="checkbox"
-        class="toggle toggle-sm toggle-primary"
-        checked={$drawingConfig.isContinuousMode}
-        onchange={toggleContinuousMode}
-      />
-    </label>
   </PanelSection>
 </div>

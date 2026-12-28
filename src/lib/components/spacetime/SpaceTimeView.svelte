@@ -3,9 +3,12 @@
   import { get } from 'svelte/store'
   import { P5Canvas, type SketchFn } from 'svelte-p5'
   import { createRedrawRequester, setLooping } from '$lib/p5/loop'
-  import { drawingState, type PathData } from '$lib/stores/drawingState'
+  import { drawingState, markerStaysAtEnd, type PathData } from '$lib/stores/drawingState'
   import { drawingConfig } from '$lib/stores/drawingConfig'
   import { PathGeometryCache, type WebglP5 } from '$lib/spacetime/pathGeometryCache'
+  import { colorRuns } from '$lib/codes/colorRuns'
+  import { pathRuns } from '$lib/lines/lineBreaks'
+  import { drawnCodes } from '$lib/stores/codeRecorder'
   import { isShortcutEvent } from '$lib/utils/keyboard'
   import { clamp } from '$lib/utils/math'
   import { prefersReducedMotion, pulseClock, pulseScale } from '$lib/utils/pulse'
@@ -26,6 +29,7 @@
     MIN_ZOOM,
     orbitEye,
     releaseVelocity,
+    sceneStrokeWeight,
     timeAxis,
     timeExtent,
     toScenePoint,
@@ -97,6 +101,7 @@
       }
 
       const rotation = config.floorPlanRotation
+      const dots = config.lineStyle === 'dots'
       geometryCache.invalidateUnless(p, `${imgW}x${imgH}@${rotation}`)
       geometryCache.retainPaths(p, new Set(state.paths.map((path) => path.pathId)))
 
@@ -156,14 +161,21 @@
       p.push()
       p.scale(fit.scale, fit.scale, zScale)
       p.noFill()
+      const codeColors = config.codeDefs.map((def) => def.color)
       for (const path of state.paths) {
         if (path.visible === false || path.points.length === 0) continue
         const isCurrent = path.pathId === state.currentPathId
-        p.stroke(path.color)
-        p.strokeWeight(isCurrent ? 3.5 : 1.5)
-        geometryCache.draw(p, path, toScene)
-        const head = headOf(path)
-        if (head) p.line(...toScene(path.points.at(-1)!), ...toScene(head))
+        const codes = drawnCodes(path)
+        p.strokeWeight(sceneStrokeWeight(config.strokeWeight, isCurrent))
+        const runs = pathRuns(path, codes, codeColors, config.lineStyle)
+        geometryCache.draw(p, path, runs, toScene, dots)
+        // Held positions get dots of their own, so there is no live line to draw.
+        const head = dots ? null : headOf(path)
+        if (!head) continue
+        // The live line up to now is colored by whatever codes cover it, held ones included.
+        const last = path.points.at(-1)!
+        p.stroke(colorRuns([last, head], codes, path.color, codeColors)[0].color)
+        p.line(...toScene(last), ...toScene(head))
       }
       p.pop()
 
@@ -172,7 +184,8 @@
       for (const path of state.paths) {
         if (path.visible === false) continue
         const isCurrent = path.pathId === state.currentPathId
-        const at = markerPoint(path.points, now, isCurrent, state.shouldTrackMouse)
+        const atEnd = isCurrent && markerStaysAtEnd(state)
+        const at = markerPoint(path.points, now, atEnd, state.shouldTrackMouse)
         if (!at) continue
         const [x, y, t] = toScene(at)
         const [sx, sy, sz] = [x * fit.scale, y * fit.scale, t * zScale]

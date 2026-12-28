@@ -5,7 +5,7 @@
   import { drawingConfig } from '$lib/stores/drawingConfig'
   import { drawingState } from '$lib/stores/drawingState'
   import { formatPoints } from '$lib/utils/format'
-  import { exportFileNames, FLOOR_PLAN_FILE } from '$lib/export/pathExport'
+  import { codeFileNames, exportFileNames, FLOOR_PLAN_FILE } from '$lib/export/pathExport'
   import { hasRecordedData } from '$lib/stores/sessionRecovery'
   import { sessionEnd } from '$lib/timing/sampling'
   import { formatDuration } from '$lib/utils/time'
@@ -28,6 +28,7 @@
   const scaleSeconds = $derived(minutes * 60 + seconds)
   const paths = $derived($drawingState.paths)
   const fileNames = $derived(exportFileNames(paths))
+  const codeNames = $derived(codeFileNames(paths))
   const hasImage = $derived($drawingState.imageElement !== null)
   const hasExportableData = $derived(hasImage || hasRecordedData(paths))
 
@@ -150,6 +151,15 @@
             {formatPoints(path.points.length)} pts
           </span>
         </div>
+        {#if codeNames[index]}
+          <div class="flex items-center justify-between text-sm pl-5">
+            <span class="font-mono">{codeNames[index]}</span>
+            <span class="text-base-content/50 text-xs">
+              {path.codes?.length}
+              {path.codes?.length === 1 ? 'code' : 'codes'}
+            </span>
+          </div>
+        {/if}
       {/if}
     {/each}
 

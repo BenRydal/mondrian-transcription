@@ -27,7 +27,7 @@ function input(paths: PathData[], video = false): SnapshotInput {
       isTranscriptionMode: true,
       strokeWeight: 3,
       speculateScale: 1,
-      isContinuousMode: false,
+      lineStyle: 'dots',
     },
     floorPlan: { key: 'fp', blob: new Blob(['plan'], { type: 'image/png' }), name: 'room.png' },
     video: video

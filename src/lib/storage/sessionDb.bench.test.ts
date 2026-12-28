@@ -28,7 +28,7 @@ async function measure(total: number) {
       isTranscriptionMode: false,
       strokeWeight: 1,
       speculateScale: 1,
-      isContinuousMode: true,
+      lineStyle: 'continuous' as const,
     },
     floorPlan: null,
     video: null,

@@ -1,4 +1,6 @@
 import { writable, get } from 'svelte/store'
+import { DEFAULT_CODE_DEFS, type CodeDef } from '../codes/codes'
+import type { LineStyle } from '../lines/lineBreaks'
 
 export type RotationAngle = 0 | 90 | 180 | 270
 
@@ -8,12 +10,13 @@ interface DrawingConfig {
   exportSampleRate: number
   isTranscriptionMode: boolean
   speculateScale: number // optional scale for speculate mode
-  isContinuousMode: boolean
+  lineStyle: LineStyle
   jumpSeconds: number // transcription mode: fast forward/rewind duration in seconds (5-60)
   speculateJumpSeconds: number
   floorPlanRotation: RotationAngle // rotation angle for floor plan display (0, 90, 180, 270)
   showSpaceTime: boolean
   spaceTimeSplit: number
+  codeDefs: CodeDef[]
 }
 
 const defaultConfig: DrawingConfig = {
@@ -22,12 +25,13 @@ const defaultConfig: DrawingConfig = {
   exportSampleRate: 10,
   isTranscriptionMode: true,
   speculateScale: 1,
-  isContinuousMode: true,
+  lineStyle: 'continuous',
   jumpSeconds: 5,
   speculateJumpSeconds: 1,
   floorPlanRotation: 0,
   showSpaceTime: false,
   spaceTimeSplit: 55,
+  codeDefs: DEFAULT_CODE_DEFS.map((def) => ({ ...def })),
 }
 
 export const drawingConfig = writable<DrawingConfig>(defaultConfig)

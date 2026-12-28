@@ -2,7 +2,7 @@ import type { RotationAngle } from '$lib/stores/drawingConfig'
 import { applyForwardRotation, getRotatedDimensions } from '$lib/utils/drawingUtils'
 import { clamp, expDecay } from '$lib/utils/math'
 import { formatHms } from '$lib/utils/time'
-import { lastIndexAtOrBefore } from '$lib/timing/timeWindow'
+import { pointAtTime } from '$lib/timing/timeWindow'
 
 export type Vec3 = [number, number, number]
 export type TimedPoint = { x: number; y: number; time: number }
@@ -13,6 +13,12 @@ export const MIN_PITCH = 0.05
 export const MAX_PITCH = Math.PI / 2 - 0.01
 export const MIN_ZOOM = 0.4
 export const MAX_ZOOM = 3
+
+/** A path's thickness in 3D for the stroke weight setting. Thinner than in 2D, as the view is
+ * more crowded, but never too thin to see. */
+export function sceneStrokeWeight(strokeWeight: number, isCurrent: boolean): number {
+  return Math.max(1, strokeWeight * (isCurrent ? 0.7 : 0.3))
+}
 
 export function toScenePoint(
   pt: TimedPoint,
@@ -124,12 +130,11 @@ export function liveHead<T extends TimedPoint>(
 export function markerPoint(
   points: readonly TimedPoint[],
   now: number,
-  isCurrent: boolean,
+  atEnd: boolean,
   recording: boolean
 ): TimedPoint | null {
-  if (isCurrent) return liveHead(points, now, recording) ?? points.at(-1) ?? null
-  const i = lastIndexAtOrBefore(points, now)
-  return i < 0 ? null : points[i]
+  if (atEnd) return liveHead(points, now, recording) ?? points.at(-1) ?? null
+  return pointAtTime(points, now)
 }
 
 export function chunkRanges(n: number, size: number): [number, number][] {
