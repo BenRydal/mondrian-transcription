@@ -85,9 +85,7 @@
   let p5Instance = $state.raw<p5 | null>(null)
   let lastVideoTime = 0
 
-  const videoHtmlElement = $derived(
-    videoElement ? (videoElement as { elt: HTMLVideoElement }).elt : null
-  )
+  const videoHtmlElement = $derived(videoElement ? (videoElement.elt as HTMLVideoElement) : null)
   const showSplit = $derived(hasLeftColumn($drawingConfig))
   const videoHeight = $derived(videoHeightPercent($drawingConfig))
   const showSpaceTime = $derived($drawingConfig.showSpaceTime)

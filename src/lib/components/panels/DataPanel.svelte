@@ -225,9 +225,9 @@
                   onclick={() => onSelectVideoExample(example)}
                 >
                   <span>{example.title}</span>
-                  <span class="text-xs text-base-content/50 tabular-nums shrink-0"
-                    >{example.duration}</span
-                  >
+                  <span class="text-xs text-base-content/50 tabular-nums shrink-0">
+                    {example.duration}
+                  </span>
                 </button>
               </li>
             {/each}

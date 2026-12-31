@@ -42,7 +42,7 @@ export function colorRuns(
     else runs.push({ color, from, to })
     from = to
   }
-  for (let i = 0; i < events.length; ) {
+  for (let i = 0; i < events.length;) {
     const time = events[i].time
     for (; i < events.length && events[i].time === time; i++) {
       const { slot, delta } = events[i]

@@ -29,8 +29,7 @@ export interface DataExport {
  * a second time — an archive may be hundreds of megabytes.
  */
 export type ZipContents =
-  | { kind: 'session'; bytes: Uint8Array }
-  | { kind: 'data'; data: DataExport }
+  { kind: 'session'; bytes: Uint8Array } | { kind: 'data'; data: DataExport }
 
 const SESSION_MANIFEST = 'session.json'
 const CSV_SUFFIX = '.csv'

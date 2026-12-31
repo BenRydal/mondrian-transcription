@@ -59,13 +59,13 @@
 
 <header class="navbar min-h-16 gap-2 bg-base-100 px-2 md:px-4" data-ui-element>
   <div class="flex flex-1 min-w-0 items-center gap-4">
-    <a class="btn btn-ghost px-2 text-lg md:text-xl" href="https://interactiongeography.org"
-      >Mondrian</a
-    >
+    <a class="btn btn-ghost px-2 text-lg md:text-xl" href="https://interactiongeography.org">
+      Mondrian
+    </a>
     {#if fileLabel}
-      <span class="hidden sm:inline truncate text-sm text-base-content/70" title={fileLabel}
-        >{fileLabel}</span
-      >
+      <span class="hidden sm:inline truncate text-sm text-base-content/70" title={fileLabel}>
+        {fileLabel}
+      </span>
     {/if}
   </div>
 

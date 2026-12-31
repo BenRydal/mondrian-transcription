@@ -895,9 +895,9 @@
     the other tab to continue here with its latest work, or start a new session in this tab.
   </p>
   <div class="flex justify-end">
-    <button class="btn btn-primary btn-sm" onclick={handleStartHere}
-      >Start a new session here</button
-    >
+    <button class="btn btn-primary btn-sm" onclick={handleStartHere}>
+      Start a new session here
+    </button>
   </div>
 </Modal>
 

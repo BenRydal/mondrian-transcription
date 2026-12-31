@@ -12,13 +12,7 @@ import {
 import type { PathData } from '$lib/stores/drawingState'
 
 export type AutosaveState =
-  | 'starting'
-  | 'idle'
-  | 'saving'
-  | 'saved'
-  | 'error'
-  | 'unavailable'
-  | 'other-tab'
+  'starting' | 'idle' | 'saving' | 'saved' | 'error' | 'unavailable' | 'other-tab'
 
 export interface AutosaveStatus {
   state: AutosaveState

@@ -59,9 +59,9 @@
 
   <PanelSection title="3D Space-Time View">
     <p class="text-sm text-base-content/70">
-      Turn on <span class="font-medium">3D</span> in the top bar to see your paths rise through time
-      above the floor plan. Keep drawing on the flat floor plan; the 3D view follows along. A pulsing
-      dot marks where each path is while you record.
+      Turn on <span class="font-medium">3D</span> in the top bar to see your paths rise through time above
+      the floor plan. Keep drawing on the flat floor plan; the 3D view follows along. A pulsing dot marks
+      where each path is while you record.
     </p>
   </PanelSection>
 

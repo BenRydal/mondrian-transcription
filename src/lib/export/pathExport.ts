@@ -54,7 +54,7 @@ export function pathCsvFiles(paths: readonly PathData[], options: ExportOptions)
   const encoder = new TextEncoder()
   const names = exportFileNames(paths)
   const codeNames = codeFileNames(paths)
-  const files: Record<string, Uint8Array> = {}
+  const files: Record<string, Uint8Array<ArrayBuffer>> = {}
   paths.forEach((path, index) => {
     if (path.points.length === 0) return
     const rows = resamplePath(path.points, { rate: options.sampleRate, scale })

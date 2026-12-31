@@ -335,8 +335,10 @@
       class="space-time__tick"
       style:left="{label.x}px"
       style:top="{label.y}px"
-      style:opacity={label.opacity}>{label.text}</span
+      style:opacity={label.opacity}
     >
+      {label.text}
+    </span>
   {/each}
 
   <div class="absolute top-2 left-2 rounded bg-base-100/80 px-1 text-xs pointer-events-none">
