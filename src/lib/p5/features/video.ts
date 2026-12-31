@@ -84,7 +84,8 @@ export function setupVideo(p5: p5) {
     const config = get(drawingConfig)
     const splitX = (p5.width * config.splitPosition) / 100
     const slotH = (p5.height * getVideoHeightPercent()) / 100
-    const aspectRatio = videoElement.elt.videoWidth / videoElement.elt.videoHeight
+    const { videoWidth, videoHeight } = videoElement.elt as HTMLVideoElement
+    const aspectRatio = videoWidth / videoHeight
     if (!(aspectRatio > 0)) return
     const displayHeight = Math.min(slotH, splitX / aspectRatio)
     const displayWidth = displayHeight * aspectRatio

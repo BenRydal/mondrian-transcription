@@ -29,11 +29,9 @@
       </div>
     {/each}
     {#if !isRecording}
-      <span class="text-xs bg-base-100/80 rounded px-1"
-        >{isWaiting
-          ? 'Already recorded — nothing coded yet'
-          : 'Not recording — nothing coded'}</span
-      >
+      <span class="text-xs bg-base-100/80 rounded px-1">
+        {isWaiting ? 'Already recorded — nothing coded yet' : 'Not recording — nothing coded'}
+      </span>
     {/if}
   </div>
 {/if}

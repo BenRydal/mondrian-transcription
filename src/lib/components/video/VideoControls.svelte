@@ -183,8 +183,9 @@
           value={rate}
           disabled={!supportedRates.includes(rate)}
           title={supportedRates.includes(rate) ? undefined : 'Not available for this video'}
-          >{formatRate(rate)}</option
         >
+          {formatRate(rate)}
+        </option>
       {/each}
     </select>
     <span class="tabular-nums">{formatClock(duration)}</span>

@@ -165,9 +165,9 @@
       </div>
       <p class="text-center text-base-content/70 mt-3">
         Designed by
-        <a href="https://www.benrydal.com" target="_blank" class="hover:underline"
-          >Ben Rydal Shapiro</a
-        >
+        <a href="https://www.benrydal.com" target="_blank" class="hover:underline">
+          Ben Rydal Shapiro
+        </a>
         and
         <a href="https://www.edwinzhao.com" target="_blank" class="hover:underline">Edwin Zhao</a>
       </p>
